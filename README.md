@@ -5,11 +5,11 @@
 <p align="center"><strong>Find the drop, hear the transition, then take the cues into Serato.</strong></p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="#hot-cues">Hot cues</a> &nbsp;·&nbsp;
-  <a href="#transitions">Transitions</a> &nbsp;·&nbsp;
-  <a href="#export-to-serato">Export to Serato</a> &nbsp;·&nbsp;
-  <a href="#under-the-hood">Under the hood</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#hot-cues">Hot cues</a> ·
+  <a href="#transitions">Transitions</a> ·
+  <a href="#export-to-serato">Export</a> ·
+  <a href="#under-the-hood">How it works</a>
 </p>
 
 ![Pulse cue editor with the first drop selected at 01:25.744 and seven active pads](docs/assets/editor.png)
@@ -34,7 +34,7 @@ Choose **Add music** or drag a folder onto the library. Pulse scans subfolders i
 
 Each pad keeps the same job across tracks. In the screenshot above, Pulse found the first drop but couldn’t confirm a buildup before it. Pad 3 stays empty and the drop stays on pad 4.
 
-| Pad | First half | Pad | Second half |
+| Pad | Cue | Pad | Cue |
 | --- | --- | --- | --- |
 | <kbd>1</kbd> | **IN** · Start the mix | <kbd>5</kbd> | **BREAK** · Energy falls away |
 | <kbd>2</kbd> | **BASS IN** · Low end arrives | <kbd>6</kbd> | **BUILD 2** · Second buildup |
