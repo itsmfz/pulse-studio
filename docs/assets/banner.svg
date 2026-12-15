@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="264" viewBox="0 0 1200 264" role="img" aria-labelledby="title">
+<title id="title">Pulse Studio — DJ prep for Windows</title>
+<defs>
+  <linearGradient id="spectrum"><stop stop-color="#92f77a"/><stop offset=".37" stop-color="#4ae2e2"/><stop offset=".65" stop-color="#74a5ff"/><stop offset="1" stop-color="#ce93ff"/></linearGradient>
+</defs>
+<rect width="1200" height="264" fill="#101317" rx="20"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+  <rect x="53" y="48" width="54" height="54" rx="14" fill="#c3fb61"/>
+  <path d="M62 76h8l5-16 9 29 5-19 4 6h5" fill="none" stroke="#111619" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="126" y="82" font-size="19" letter-spacing="3" font-weight="700" fill="#c3fb61">DJ PREP  /  WINDOWS</text>
+  <text x="50" y="173" font-size="78" font-weight="800" letter-spacing="-3" fill="#f5f7fa">Pulse Studio</text>
+  <text x="55" y="216" font-size="23" fill="#b5c2d1">Hot cues and transitions for Serato DJ</text>
+  <path d="M575 69V210M607 69V210M639 69V210M671 69V210M703 69V210M735 69V210M767 69V210M799 69V210M831 69V210M863 69V210M895 69V210M927 69V210M959 69V210M991 69V210M1023 69V210M1055 69V210M1087 69V210M1119 69V210M1151 69V210" stroke="#242b34"/>
+  <path d="M566 136H1159" stroke="#476076"/>
+  <path d="M575 122v25M579 127v16M583 125v19M587 128v14M591 126v18M595 130v10M599 125v19M603 130v10M607 122v25M611 129v12M615 122v25M619 129v12M623 98v68M627 123v23M631 104v57M635 126v18M639 101v63M643 124v21M647 105v56M651 117v34M655 103v59M659 113v41M663 104v57M667 115v38M671 104v57M675 119v30M679 112v43M683 120v28M687 109v48M691 118v32M695 102v61M699 116v36M703 94v76M707 119v30M711 102v61M715 125v19M719 105v56M723 127v16M727 105v56M731 128v14M735 113v41M739 124v21M743 113v41M747 121v27M751 114v39M755 122v25M759 116v36M763 122v25M767 111v45M771 119v30M775 110v47M779 113v41M783 103v59M787 112v43M791 101v63M795 117v34M799 95v74M803 123v23M807 100v65M811 122v25M815 70v119M819 106v54M823 61v135M827 100v65M831 53v150M835 104v57M839 78v104M843 109v48M847 88v86M851 106v54M855 86v90M859 94v76M863 66v126M867 86v90M871 76v108M875 91v81M879 83v95M883 103v59M887 88v86M891 110v47M895 69v121M899 106v54M903 68v123M907 100v65M911 62v133M915 102v61M919 69v121M923 111v45M927 68v123M931 114v39M935 84v94M939 104v57M943 78v104M947 90v83M951 75v110M955 86v90M959 69v121M963 93v77M967 92v79M971 102v61M975 93v77M979 101v63M983 116v36M987 120v28M991 108v50M995 120v28M999 112v43M1003 123v23M1007 114v39M1011 127v16M1015 116v36M1019 126v18M1023 111v45M1027 122v25M1031 112v43M1035 119v30M1039 113v41M1043 119v30M1047 117v34M1051 112v43M1055 104v57M1059 113v41M1063 109v48M1067 108v50M1071 102v61M1075 104v57M1079 98v68M1083 107v52M1087 93v77M1091 116v36M1095 104v57M1099 120v28M1103 108v50M1107 121v27M1111 107v52M1115 119v30M1119 106v54M1123 121v27M1127 118v32M1131 125v19M1135 125v19M1139 128v14M1143 129v12M1147 130v10M1151 131v9" stroke="url(#spectrum)" fill="none" stroke-width="2.6" stroke-linecap="round"/>
+  <path stroke="#55edc9" stroke-width="2" d="M623 68V221"/><rect x="622" y="38" width="45" height="29" rx="6" fill="#55edc9"/><text x="645.5" y="58" font-size="16" font-weight="700" text-anchor="middle" fill="#101419">IN</text>
+<path stroke="#ff9b3e" stroke-width="2" d="M815 68V221"/><rect x="814" y="38" width="88" height="29" rx="6" fill="#ff9b3e"/><text x="859" y="58" font-size="16" font-weight="700" text-anchor="middle" fill="#101419">DROP 1</text>
+<path stroke="#c0a2ff" stroke-width="2" d="M1051 68V221"/><rect x="1050" y="38" width="59" height="29" rx="6" fill="#c0a2ff"/><text x="1080.5" y="58" font-size="16" font-weight="700" text-anchor="middle" fill="#101419">OUT</text>
+</g></svg>

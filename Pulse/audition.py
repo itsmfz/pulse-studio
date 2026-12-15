@@ -1,0 +1,51 @@
+"""Optional local stereo listening copies of proposed transitions."""
+import subprocess
+import wave
+import numpy as np
+
+RATE=32000
+
+def decode(path,start_ms,length,ratio=1.):
+    args=['ffmpeg','-nostdin','-v','error','-ss',str(start_ms/1000),'-i',str(path),
+          '-map','0:a:0','-t',str(length/RATE+.15),'-ac','2','-ar',str(RATE)]
+    if abs(ratio-1)>1e-6:args+=['-af',f'atempo={ratio:.9f}']
+    raw=subprocess.check_output(args+['-f','f32le','-'],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    return np.frombuffer(raw,'<f4').reshape(-1,2)[:length]
+
+def crossfade(a,b,lead,n,post):
+    if len(a)<lead+n-round(.08*RATE) or len(b)<n+round(.9*post):
+        raise ValueError('Preview extends past available audio')
+    lead=max(0,lead)
+    size=lead+n+post
+    y=np.zeros((size,2),dtype='f')
+    # A continuous crossfade exposes both parts in the center of the phrase.
+    # Neither side gets boosted above unity.
+    phase=np.linspace(0,np.pi/2,n,dtype='f')[:,None]
+    y[:len(a)]=a
+    y[lead:lead+n]*=np.cos(phase)
+    y[lead:lead+len(b)]+=b
+    y[lead:lead+n]-=b[:n]*(1-np.sin(phase))
+    fade=min(round(.025*RATE),size//2)
+    y[:fade]*=np.linspace(0,1,fade)[:,None]
+    y[-fade:]*=np.linspace(1,0,fade)[:,None]
+    if not np.isfinite(y).all() or np.max(abs(y))<1e-6:raise ValueError('No usable audio')
+    return (y*(30000/max(1,np.max(abs(y))))).astype('<i2')
+
+def render(folder,paths,pair,number):
+    n=round((pair['end_ms']-pair['start_ms'])*RATE/1000)
+    bar=n/pair['bars']
+    begin=max(0,pair['start_ms']-round(2000*bar/RATE))
+    lead=round((pair['start_ms']-begin)*RATE/1000)
+    post=round(4*bar)
+    ratio=(pair['drop_ms']-pair['launch_ms'])*RATE/(1000*n)
+    a=decode(paths[pair['out_index']],begin,lead+n)
+    b=decode(paths[pair['in_index']],pair['launch_ms'],n+post,ratio)
+    y=crossfade(a,b,lead,n,post)
+    name=f'blend-{number:02d}.wav'
+    with (folder/name).open('xb') as file:
+        with wave.open(file,'wb') as fp:
+            fp.setnchannels(2)
+            fp.setsampwidth(2)
+            fp.setframerate(RATE)
+            fp.writeframes(y.tobytes())
+    return dict(file=name,launch=round(lead/RATE,2),drop=round((lead+n)/RATE,2))

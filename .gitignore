@@ -1,0 +1,32 @@
+# Development
+.venv/
+__pycache__/
+*.py[cod]
+.idea/
+.vscode/
+.env
+.env.*
+.pytest_cache/
+.ruff_cache/
+
+# Builds
+build/
+dist/
+*.spec
+*.exe
+*.zip
+*.log
+
+# Local sessions, reports and audio
+Session/
+portable.flag
+Pulse Previews/
+Pulse-*/
+*.mp3
+*.wav
+*.flac
+*.aiff
+*.m4a
+*.csv
+*.json
+Pulse-*.html
