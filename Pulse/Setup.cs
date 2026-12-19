@@ -14,7 +14,7 @@ class PulseSetup : Form {
     readonly ProgressBar progress = new ProgressBar();
     readonly Label info = new Label();
     bool running;
-    const string TitleText="Pulse Studio 1.0";
+    const string TitleText="Pulse Studio 1.3";
     readonly Color acid=Color.FromArgb(193,250,99);
     void Add(Control c,string text,int x,int y,int w,int h) {
         c.Text=text; c.SetBounds(x,y,w,h);Controls.Add(c);
@@ -30,11 +30,11 @@ class PulseSetup : Form {
         MaximizeBox=false;
         var title=new Label(){Font=new Font("Segoe UI",22,FontStyle.Bold),ForeColor=acid};
         Add(title,"PULSE   /   Cue Studio",25,20,500,53);
-        Add(new Label(),"Windows  •  Version 1.0     /     Local MP3 analysis with FFmpeg",28,78,518,25);
+        Add(new Label(),"Windows  /  Version 1.3     /     Local MP3 analysis with FFmpeg",28,78,518,25);
         Add(new Label(),"Install in a new folder",28,119,480,22);
-        Add(location,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Pulse Studio 1.0"),30,146,409,27);
+        Add(location,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Pulse Studio 1.3"),30,146,409,27);
         Add(browse,"Browse",447,144,88,30); browse.FlatStyle=FlatStyle.Flat;
-        browse.Click+=(a,b)=>{using(var d=new FolderBrowserDialog()){d.Description="Select a parent folder for Pulse Studio 1.0";if(d.ShowDialog()==DialogResult.OK)location.Text=Path.Combine(d.SelectedPath,TitleText);}};
+        browse.Click+=(a,b)=>{using(var d=new FolderBrowserDialog()){d.Description="Select a parent folder for Pulse Studio 1.3";if(d.ShowDialog()==DialogResult.OK)location.Text=Path.Combine(d.SelectedPath,TitleText);}};
         Add(link,"Create a desktop shortcut",30,190,475,26);link.Checked=true;
         Add(launch,"Open Pulse after installation",30,220,475,26);launch.Checked=true;
         Add(progress,"",30,259,505,5);

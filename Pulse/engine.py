@@ -27,7 +27,7 @@ def features(x):
     flux=np.maximum(0,np.diff((p/(np.mean(p,axis=0)+1e-6))**.4,axis=0,prepend=0))
     return p,flux
 
-def clock(flux):
+def clock(flux, bpm_min=96, bpm_max=141):
     # Find a steady pulse shared by bass attacks and broadband transients.
     low=flux[:,:2].sum(1)
     high=flux[:,2:].mean(1)
@@ -38,7 +38,7 @@ def clock(flux):
     size=1<<int(2*n).bit_length()
     ac=np.fft.irfft(abs(np.fft.rfft(hit-hit.mean(),size))**2,size)
     ac=ac/(ac[0]+1e-9)
-    bpms=np.arange(96,141,.01)
+    bpms=np.arange(bpm_min,bpm_max,.01)
     lag=60/STEP/bpms
     score=sum(np.interp(lag*k,np.arange(n),ac[:n]) for k in [1,2,3,4,6,8,12,16,24,32])/10
     bpm=bpms[score.argmax()]
@@ -263,18 +263,33 @@ def select(x,c,o,t,a,builds=None,checks=None):
 
 def plan(p,f,grid=None):
     t,a,periodicity,peak,support=clock(f)
+    # Consider faster EDM only when its rhythm is substantially stronger.
+    # Keep the established house result when competing tempi are ambiguous.
+    if grid is None or 141 < grid[1] <= 190:
+        try:
+            fast=clock(f,141,190)
+            if fast[2] > periodicity * 1.12 and fast[2] >= .32:
+                t,a,periodicity,peak,support=fast
+        except ValueError:
+            pass
     errors=drift(f,t,a)
     result=dict(bpm=round(60/t,3),source='audio',periodicity=round(periodicity,3),
-                peak_ratio=round(peak,2),window_offsets_ms=errors,cues=[],warnings=[])
+                peak_ratio=round(peak,2),attack_support=round(support,3),window_offsets_ms=errors,cues=[],warnings=[])
     def hold(why):
         result['warnings'].append(why)
         return result
     if periodicity<.23 or peak<2.4 or support<.36 or len(errors)<4 or np.percentile(np.abs(errors),85)>32:
-        return hold('Pulse weak or drifting. Review tempo and beatgrid manually.')
+        reasons=[]
+        if periodicity<.23: reasons.append('weak repeating rhythm')
+        if peak<2.4: reasons.append('uncertain beat position')
+        if support<.36: reasons.append('too few consistent attacks')
+        if len(errors)<4: reasons.append('too few measurable sections')
+        elif np.percentile(np.abs(errors),85)>32: reasons.append('beat timing drifts across sections')
+        return hold('Review tempo and beatgrid: '+', '.join(reasons)+'.')
     x,c,o=structure(p,f,t,a)
     if grid is not None:
         g,bpm=grid
-        if not (np.isfinite(g) and 0<=g<len(f)*STEP and 95<=bpm<=141):
+        if not (np.isfinite(g) and 0<=g<len(f)*STEP and 95<=bpm<=190):
             return hold('Invalid or out-of-range Serato grid.')
         gt=60/bpm
         offset=round((g-a)/t)

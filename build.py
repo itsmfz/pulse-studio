@@ -2,12 +2,26 @@
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
 ICON = ROOT / "Pulse" / "pulse.ico"
+
+
+def embed_ui(app):
+    src = ROOT / "ui/host"
+    dest = app / "_internal/ui/host"
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in ("Window.exe", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll",
+                 "WebView2Loader.dll", "WebView2-LICENSE.txt"):
+        shutil.copy2(src / name, dest / name)
+    shutil.copytree(src / "dist", dest / "dist")
+    shutil.copy2(ROOT / "ui/SHADCN-LICENSE.md", dest)
+    for font in ("@fontsource-variable/inter", "@fontsource/jetbrains-mono"):
+        shutil.copy2(ROOT / "ui/node_modules" / font / "LICENSE", dest / (font.split("/")[1]+"-LICENSE.txt"))
 
 
 def build():
@@ -17,9 +31,12 @@ def build():
     if not compiler.is_file():
         raise SystemExit("Install the x64 .NET Framework 4.x compiler to build Setup.")
 
+    host = ROOT / "ui/host"
+    if not (host / "Window.exe").exists() or not (host / "dist/index.html").exists():
+        raise SystemExit("Build the shadcn UI and WebView2 host first. See README.md.")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    output = dist / "Pulse-Setup-1.0.exe"
+    output = dist / "Pulse-Setup-1.3.exe"
     # A fresh staging directory keeps local sessions and previous builds out.
     with TemporaryDirectory(prefix="pulse-build-") as tmp:
         stage = Path(tmp)
@@ -29,9 +46,10 @@ def build():
             "--specpath", tmp, "--workpath", str(stage / "build"),
             "--distpath", tmp, "--exclude-module", "PySide6.QtQml",
             "--exclude-module", "PySide6.QtQuick", "--exclude-module",
-            "PySide6.QtWebEngineCore", str(ROOT / "Pulse/studio.py"),
+            "PySide6.QtWebEngineCore", str(ROOT / "Pulse/desktop.py"),
         ], check=True, cwd=ROOT)
         app = stage / "Pulse"
+        embed_ui(app)
         payload = stage / "bundle.zip"
         with ZipFile(payload, "w", ZIP_DEFLATED, compresslevel=4) as archive:
             for path in sorted(app.rglob("*")):

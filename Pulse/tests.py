@@ -442,4 +442,35 @@ class Serato08Tests(unittest.TestCase):
             q['ms']=32123
             with self.assertRaises(ValueError):sc.read_copy(copy,plan)
 
+class CrateTests(unittest.TestCase):
+    def test_crates_persist_membership_and_preserve_tracks(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            session=model.Session(root)
+            row={'path':str(Path(root)/'song.mp3')}
+            crates=model.Crates(session)
+            crate=crates.create('Deep House')
+            crates.set_track(crate['id'],row,True)
+            crates.set_track(crate['id'],row,True)
+            loaded=model.Crates(session)
+            self.assertEqual(loaded.items[0]['tracks'],[session.key(row).name])
+            with self.assertRaises(ValueError):loaded.create('deep house')
+            loaded.rename(crate['id'],'After hours')
+            self.assertEqual(model.Crates(session).items[0]['name'],'After hours')
+            loaded.set_track(crate['id'],row,False)
+            self.assertEqual(model.Crates(session).items[0]['tracks'],[])
+            loaded.delete(crate['id'])
+            self.assertEqual(model.Crates(session).items,[])
+
+    def test_review_edits_remain_blocked_from_export(self):
+        import studio_model as model
+        row=dict(path='missing.mp3',cues=[],base=[],review_cues=[],warnings=['Timing uncertain'],duration=120,bpm=128)
+        with self.assertRaises(ValueError):model.change(row,1,ms=500)
+        row['review_cues']=model.change(row,1,ms=500,review=True)
+        self.assertEqual(row['review_cues'][0]['ms'],500)
+        self.assertEqual(model.state(row),'Review')
+        with tempfile.TemporaryDirectory() as root:
+            _,count=model.export([row],root)
+            self.assertEqual(count,0)
+
 if __name__=='__main__':unittest.main(verbosity=2)

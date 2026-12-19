@@ -62,10 +62,10 @@ def state(r):
     if r['cues']!=r['base']:return 'Edited'
     return 'Ready'
 
-def change(r,pad,ms=None,name=None,color=None,remove=False):
-    if state(r)=='Review':raise ValueError('This track is on hold')
+def change(r,pad,ms=None,name=None,color=None,remove=False,review=False):
+    if state(r)=='Review' and not review:raise ValueError('This track is on hold')
     if pad not in range(1,9):raise ValueError('Choose a pad from 1 to 8')
-    cues=copy.deepcopy(r['cues'])
+    cues=copy.deepcopy(r.get('review_cues',[]) if review else r['cues'])
     old=next((q for q in cues if q['pad']==pad),None)
     if remove:
         if old:cues.remove(old)
@@ -84,7 +84,7 @@ def change(r,pad,ms=None,name=None,color=None,remove=False):
             ms=round(ms)
             if not 0<=ms<round(r['duration']*1000):raise ValueError('Outside the track')
             if any(q!=old and abs(q['ms']-ms)<10 for q in cues):raise ValueError('Another pad occupies this position')
-            old.update(ms=ms,beat=round((ms-r['anchor_ms'])*r['bpm']/60000))
+            old.update(ms=ms,beat=round((ms-r.get('anchor_ms',0))*r['bpm']/60000))
         old.update(score=None,reason='Manual edit')
     return sorted(cues,key=lambda q:q['ms'])
 
@@ -119,6 +119,65 @@ def preview(rows,pair,root):
     folder=Path(tempfile.mkdtemp(prefix='mix-',dir=root))
     clip=audition.render(folder,[Path(r['path']) for r in rows],pair,1)
     return str(folder/clip['file']),clip
+
+class Crates:
+    """Pulse-only playlists. Paths are identified by the session's stable keys."""
+    def __init__(self, session):
+        self.session=session
+        self.path=session.root/'crates.json'
+        self.items=[]
+        if self.path.exists():
+            data=json.loads(self.path.read_text(encoding='utf8'))
+            if data.get('version')!=1 or not isinstance(data.get('crates'),list):
+                raise ValueError('Unsupported crates file')
+            self.items=data['crates']
+
+    def write(self):
+        save_json(self.path,dict(version=1,crates=self.items))
+
+    def create(self,name):
+        name=name.strip()
+        if not name or len(name)>60 or any(ord(c)<32 for c in name):
+            raise ValueError('Crate name must be 1 to 60 characters')
+        if any(c['name'].casefold()==name.casefold() for c in self.items):
+            raise ValueError('A crate already has that name')
+        import uuid
+        c=dict(id=uuid.uuid4().hex,name=name,tracks=[])
+        self.items.append(c)
+        try:self.write()
+        except Exception:self.items.pop();raise
+        return c
+
+    def rename(self,identity,name):
+        name=name.strip()
+        if not name or len(name)>60 or any(ord(c)<32 for c in name):
+            raise ValueError('Crate name must be 1 to 60 characters')
+        if any(c['id']!=identity and c['name'].casefold()==name.casefold() for c in self.items):
+            raise ValueError('A crate already has that name')
+        c=self.find(identity)
+        before=c['name']
+        c['name']=name
+        try:self.write()
+        except Exception:c['name']=before;raise
+
+    def find(self,identity):
+        return next(c for c in self.items if c['id']==identity)
+
+    def set_track(self,identity,row,add):
+        c=self.find(identity)
+        key=self.session.key(row).name
+        before=c['tracks'][:]
+        if add and key not in c['tracks']:c['tracks'].append(key)
+        if not add and key in c['tracks']:c['tracks'].remove(key)
+        try:self.write()
+        except Exception:c['tracks']=before;raise
+
+    def delete(self,identity):
+        c=self.find(identity)
+        index=self.items.index(c)
+        self.items.pop(index)
+        try:self.write()
+        except Exception:self.items.insert(index,c);raise
 
 class Session:
     def __init__(self,root):

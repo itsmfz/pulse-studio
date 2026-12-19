@@ -18,17 +18,32 @@ Pulse Studio is a Windows desktop app for DJs who play house, techno and other s
 
 ## Quick start
 
-Use **Windows x64**, **Python 3.10** and **FFmpeg**. Check that `ffmpeg -version` works in PowerShell. The command-line executable is required even if another app already plays MP3s.
+Use **Windows x64**, **Python 3.10**, **Node.js 22.12+**, **Microsoft Edge WebView2 Runtime** and **FFmpeg**. The desktop window uses the .NET Framework 4.x compiler. Check that `ffmpeg -version` works in PowerShell. The command-line executable is required even if another app already plays MP3s.
 
 ```powershell
 git clone https://github.com/itsmfz/pulse-studio.git
 cd pulse-studio
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe Pulse\studio.py
+npm --prefix ui ci
+.\ui\build-host.ps1
+npm --prefix ui run build
+.\.venv\Scripts\python.exe Pulse\desktop.py
 ```
 
-Choose **Add music** or drag a folder onto the library. Pulse scans subfolders in the background. Start with a few MP3s at least a minute long, ideally between 96 and 141 BPM.
+Choose **Add music** or drag a folder onto the library. Pulse scans subfolders in the background. Start with a few MP3s at least a minute long. The detector checks house tempos and considers faster tempos up to 190 BPM when the rhythmic evidence is stronger. Tempo and cue positions still need listening checks.
+
+### Crates and review
+
+Create a crate in the library with the plus button. Use a track's options menu to add or remove it from a crate. Crates are local Pulse playlists, and do not alter or sync Serato crates. Rename or delete them from the crate list.
+
+The Review filter gathers tracks with warnings. You can place and move cues while reviewing, adjust the local beatgrid guide, and preview eight seconds around a cue. Those edits stay in the local review plan while warnings remain, and the track is skipped during export. Use a track's options menu to reanalyze it with the current detector. Tracks with existing edits are protected from reanalysis. Grid edits in Pulse do not change the grid in Serato.
+
+### Desktop interface
+
+Pulse 1.3 uses [shadcn/ui](https://ui.shadcn.com/), React and Tailwind for the library, transport, pads and transition workspace. The [Windows host](Pulse/Window.cs) loads the bundled interface locally. It exchanges messages with the [Python controller](Pulse/desktop.py) over standard input and output. Playback, analysis and export stay on your PC.
+
+After a UI change, run `npm --prefix ui run build` again. The previous Qt interface remains available through `Pulse/studio.py`. Both source launchers use the same session, so close one before opening the other.
 
 ## Hot cues
 
@@ -94,7 +109,7 @@ Open `Pulse-Blend-Guide.html` in the new folder under `Music\Pulse Previews`. Th
 
 The tests use synthetic inputs and temporary files. They cover cue selection, phrase boundaries, key matching, transition scoring and metadata round trips. They do not measure accuracy on a particular music collection.
 
-The build uses the x64 .NET Framework 4.x C# compiler for the installer. It checks the extracted files against the bundle before writing `dist\Pulse-Setup-1.0.exe`. The installer is unsigned and requires a separate FFmpeg installation for analysis.
+The build uses the x64 .NET Framework 4.x C# compiler for the installer. It checks the extracted files against the bundle before writing `dist\Pulse-Setup-1.3.exe`. The installer is unsigned and requires a separate FFmpeg installation for analysis.
 
 </details>
 

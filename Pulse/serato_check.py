@@ -8,7 +8,7 @@ else:
 
 def offsets(cues,grid):
     g,bpm=grid
-    if not 95<=bpm<=141 or g<0:raise ValueError('Grid outside supported range')
+    if not 95<=bpm<=190 or g<0:raise ValueError('Grid outside supported range')
     period=60000/bpm
     entries=[]
     for q in cues:
