@@ -255,3 +255,6 @@ header{padding-right:0}
 .reportEmpty{padding:24px 3px;color:#aab0ba;font-size:13px}
 .gridControls{display:flex;gap:8px;align-items:center}.gridControls input{min-width:0;flex:1}
 .gridNudge{display:flex;gap:7px;align-items:center;margin:-8px 0 20px}.gridNudge span{font-size:11px;color:#a0a3ad;margin-left:3px}
+.queueSummary{padding:7px 2px 1px;color:#9ca2ad;font-size:11px}
+.mixGuide{margin-top:12px;padding-top:10px;border-top:1px solid #34363b;color:#b7bbc4;font-size:12px;line-height:1.5}
+.mixGuide summary{cursor:pointer;color:#d8dfd1;font-weight:600}.mixGuide ol{padding-left:19px;margin:10px 0}.mixGuide li{margin:6px 0}.mixGuide strong{color:#eef0e9}.mixGuide p{margin:8px 0}.mixGuide .mixMoment{color:#c4f279}

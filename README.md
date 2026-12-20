@@ -41,6 +41,8 @@ The Review filter gathers tracks with warnings. You can place and move cues whil
 
 After an import, **Import report** lists tracks that are ready, need review, were skipped or were stopped. Open a reviewed track directly or retry skipped and stopped files. The report is stored locally with the Pulse session and includes the original file paths. A new import replaces the previous report. If Pulse closes during an import, unfinished tracks appear as stopped when it next opens.
 
+Use **To save**, **Saved**, and **Review** to navigate the preparation queue. **Next to save** opens the next eligible track; it does not save automatically. Saved means the current cues were written by this Pulse session, not that Serato has verified them.
+
 ### Desktop interface
 
 Pulse 1.3 uses [shadcn/ui](https://ui.shadcn.com/), React and Tailwind for the library, transport, pads and transition workspace. The [Windows host](Pulse/Window.cs) loads the bundled interface locally. It exchanges messages with the [Python controller](Pulse/desktop.py) over standard input and output. Playback, analysis and export stay on your PC.
@@ -66,7 +68,7 @@ Press <kbd>Space</kbd> to play or pause. Use <kbd>1</kbd> through <kbd>8</kbd> t
 
 In the first match, start *Signal Bloom*’s exit at **04:17.174** and bring in *Night Ferry* at **00:34.918**. Both tracks are estimated at **9B**. A **+1.82%** adjustment brings the incoming track to **112 BPM** for an **8-bar** blend.
 
-Choose **Preview** to hear the crossfade. Pulse considers 8, 16 and 32-bar phrases, screens for compatible keys and limits tempo changes to 3%. Orange warnings point to possible vocal clashes. Listen through the overlap, especially where lead synths might sound like vocals to the detector.
+Choose **Preview** to hear a locally rendered crossfade and open **How to mix this pair** for deck positions, tempo and the start and end of the handoff. The demo shows its current stage as it plays; it models volume fades, not EQ or controller movements. Pulse considers 8, 16 and 32-bar phrases, screens for compatible keys and limits tempo changes to 3%. Orange warnings point to possible vocal clashes. Listen through the overlap, especially where lead synths might sound like vocals to the detector.
 
 > Previews use the detected phrase boundaries. Editing a hot cue changes the export but does not recalculate the transition.
 

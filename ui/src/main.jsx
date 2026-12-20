@@ -31,12 +31,13 @@ function LibraryPane({items,index,pick,search,scan,crates,report,onReport}){
   const [query,setQuery]=useState(""),[filter,setFilter]=useState("All")
   const [crate,setCrate]=useState(""),[creating,setCreating]=useState(false),[renaming,setRenaming]=useState(null),[name,setName]=useState(""),[deleting,setDeleting]=useState(null)
   const selected=crates.find(c=>c.id===crate)
-  const list=items.map((r,i)=>({...r,i})).filter(r=>(!selected||selected.tracks.includes(r.id))&&(filter==="All"||r.state===filter)&&(r.title+" "+r.artist).toLowerCase().includes(query.trim().toLowerCase()))
+  const list=items.map((r,i)=>({...r,i})).filter(r=>(!selected||selected.tracks.includes(r.id))&&(filter==="All"||(filter==="To save"?r.state!=="Review"&&!r.saved_to_file:filter==="Saved"?r.state!=="Review"&&r.saved_to_file:r.state===filter))&&(r.title+" "+r.artist).toLowerCase().includes(query.trim().toLowerCase()))
   return <aside>
     <div className="libraryTop"><div className="flex items-center gap-2"><Library size={18}/><h2>Library</h2><span className="count">{items.length}</span></div>
       <div className="search"><Search/><Input ref={search} aria-label="Search library" placeholder="Search tracks or artists" value={query} onChange={e=>setQuery(e.target.value)}/>
         {query?<button onClick={()=>setQuery("")}><X/></button>:<kbd>Ctrl F</kbd>}</div>
-      <Tabs value={filter} onValueChange={setFilter}><TabsList>{["All","Edited","Review"].map(f=><TabsTrigger key={f} value={f}>{f}{f==="Review"&&items.some(r=>r.state===f)&&<b className="amberDot"/>}</TabsTrigger>)}</TabsList></Tabs>
+      <Tabs value={filter} onValueChange={setFilter}><TabsList>{["All","To save","Saved","Review"].map(f=><TabsTrigger key={f} value={f}>{f}{f==="Review"&&items.some(r=>r.state===f)&&<b className="amberDot"/>}</TabsTrigger>)}</TabsList></Tabs>
+      <div className="queueSummary">{items.filter(r=>r.state!=="Review"&&!r.saved_to_file).length} to save · {items.filter(r=>r.state!=="Review"&&r.saved_to_file).length} saved · {items.filter(r=>r.state==="Review").length} review</div>
       {report.length>0&&<button className="reportLink" onClick={onReport}><FileCheck2 size={15}/>Import report <span>{report.filter(r=>r.status==='failed'||r.status==='review'||r.status==='cancelled').length} need attention</span></button>}
       <div className="crateHeading"><span>CRATES</span><Button size="icon-xs" variant="ghost" aria-label="Create crate" onClick={()=>setCreating(true)}><Plus/></Button></div>
       <div className="crateList"><button className={!selected?"crateActive":""} onClick={()=>setCrate("")}>All tracks <span>{items.length}</span></button>{crates.map(c=><div className="crateLine" key={c.id}><button className={selected?.id===c.id?"crateActive":""} onClick={()=>setCrate(c.id)}><FolderOpen size={14}/>{c.name}<span>{c.tracks.filter(t=>items.some(r=>r.id===t)).length}</span></button><button aria-label={'Rename '+c.name} onClick={()=>{setName(c.name);setRenaming(c)}}><Pencil size={13}/></button><button aria-label={'Delete '+c.name} onClick={()=>setDeleting(c)}><Trash2 size={13}/></button></div>)}</div>
@@ -45,7 +46,7 @@ function LibraryPane({items,index,pick,search,scan,crates,report,onReport}){
       {list.map(r=><div className={"track "+(index===r.i?"chosen":"")} key={r.i}>
         <button className="choose" onClick={e=>{if(e.detail<2)pick(r.i)}} onDoubleClick={()=>send("toggle")} title={r.title+" — "+r.artist}>
           <Cover r={r}/><div className="trackText"><strong>{r.title}</strong><span title={r.warnings?.join(' ')}>{filter==='Review'&&r.warnings?.length?r.warnings[0]:r.artist}</span></div>
-          <div className="trackState">{r.state==="Review"?<CircleAlert size={15} className="warnIcon"/>:r.state==="Edited"?<Pencil size={13}/>:index===r.i?<AudioLines size={17}/>:<span>{textBpm(r.bpm)}</span>}</div>
+          <div className="trackState">{r.state==="Review"?<CircleAlert size={15} className="warnIcon"/>:r.saved_to_file?<CheckCheck size={15} aria-label="Cues saved"/>:r.state==="Edited"?<Pencil size={13}/>:index===r.i?<AudioLines size={17}/>:<span>{textBpm(r.bpm)}</span>}</div>
         </button>
         <Menu><Trigger asChild><Button size="icon-xs" variant="ghost" aria-label={"Options for "+r.title} className="trackOpts"><Ellipsis/></Button></Trigger>
           <Pop>{crates.map(c=><Item key={c.id} onSelect={()=>send("crate_track",{index:r.i,id:c.id,add:!c.tracks.includes(r.id)})}><FolderPlus/>{c.tracks.includes(r.id)?"Remove from ":"Add to "}{c.name}</Item>)}{crates.length>0&&<Line/>}<Item onSelect={()=>send("rescan",{index:r.i})}><RotateCcw/>Reanalyze track</Item><Item onSelect={()=>send("reveal",{index:r.i})}><FolderOpen/>Show in folder</Item><Item onSelect={()=>send("remove",{index:r.i})}><Trash2/>Remove from Pulse</Item></Pop></Menu>
@@ -106,7 +107,7 @@ function GridDialog({row,index,position,close,onPreview}){
   const step=valid?60000/Number(bpm):0
   return <Dialog open onOpenChange={close}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Edit beatgrid guide</DialogTitle><DialogDescription>Changes are previewed on the waveform and saved locally. Serato's beatgrid and transition analysis are unchanged.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();send('review_grid',{index,bpm:Number(bpm),anchor:Number(anchor)});close()}}><label className="field">BPM<div className="gridControls"><Input type="number" step="0.01" min="60" max="220" required value={bpm} onChange={e=>setBpm(e.target.value)}/><Button type="button" variant="outline" onClick={tap}>Tap tempo</Button></div></label><label className="field">Beat position (ms)<div className="gridControls"><Input type="number" step="1" min="0" max={Math.round(row.duration*1000)-1} required value={anchor} onChange={e=>setAnchor(e.target.value)}/><Button type="button" variant="outline" onClick={()=>setAnchor(String(Math.round(position)))}>Use playhead</Button></div></label><div className="gridNudge"><Button type="button" variant="outline" size="sm" disabled={!valid||Number(anchor)-step<0} onClick={()=>setAnchor(String(Math.round(Number(anchor)-step)))}>−1 beat</Button><Button type="button" variant="outline" size="sm" disabled={!valid||Number(anchor)+step>=row.duration*1000} onClick={()=>setAnchor(String(Math.round(Number(anchor)+step)))}>+1 beat</Button><span>Move the guide one beat</span></div><DialogFooter>{row.manual_grid&&<Button type="button" variant="ghost" onClick={()=>{send('grid_reset',{index});close()}}>Reset to detected</Button>}<Button type="button" variant="outline" onClick={close}>Cancel</Button><Button disabled={!valid}>Save grid</Button></DialogFooter></form></DialogContent></Dialog>
 }
-function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select}){
+function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select,onNext,nextIndex}){
   const [dialog,setDialog]=useState(null)
   const [gridDialog,setGridDialog]=useState(false)
   const [gridPreview,setGridPreview]=useState(null),[previewBars,setPreviewBars]=useState(1)
@@ -159,6 +160,7 @@ function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select}){
         <Button variant="outline" size="icon-sm" aria-label="Nudge forward one beat" disabled={!cue} onClick={()=>edit({pad,ms:cue.ms+step})}><ChevronRight/></Button>
       </div>
       <div className="spacer"/>
+      {nextIndex>=0&&<Button variant="ghost" size="sm" onClick={onNext}><ChevronRight/>Next to save</Button>}
       <Button variant="ghost" size="sm" disabled={!cue} onClick={()=>send("cue_preview",{pad,bars:previewBars})}><Headphones/>Preview cue</Button>
       <Menu><Trigger asChild><Button variant="ghost" size="sm" aria-label="Preview length">{previewBars} bar{previewBars>1?'s':''} <ChevronDown/></Button></Trigger><Pop>{[1,2,4].map(n=><Item key={n} onSelect={()=>setPreviewBars(n)}>{n} bar{n>1?'s':''} each side</Item>)}</Pop></Menu>
       <Button variant="secondary" size="sm" onClick={()=>place(pad,time.ms)}><Plus/>Set here</Button>
@@ -187,7 +189,14 @@ function Mix({pairs,items,time,clip,setClip}){
             else{setClip({index:i,busy:true});send("preview",{index:i})}
           }}>{clip.index===i&&clip.busy?<LoaderCircle className="animate-spin"/>:clip.index===i&&time.playing?<Pause/>:<Headphones/>}{clip.index===i&&time.playing?"Pause":"Preview"}</Button>
         </div><div className="pairInfo"><b>{pair.bars} bars</b> · {textBpm(a.detected_bpm)} BPM · {pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}% · {pair.blend.energy} · {pair.scope}
-          <span className={flags.length?"warnIcon":"safe"}>{flags.length?"Check bar "+flags.join(", "):pair.blend.risk==="Low signal"?"No overlap detected":"Overlap unknown"}</span></div></article>
+          <span className={flags.length?"warnIcon":"safe"}>{flags.length?"Check bar "+flags.join(", "):pair.blend.risk==="Low signal"?"No overlap detected":"Overlap unknown"}</span></div>
+          <details className="mixGuide" open={clip.index===i||undefined}><summary>How to mix this pair</summary>
+            <ol><li>Play <strong>{a.title}</strong> on deck A. Set deck B to <strong>{b.title}</strong> at {stamp(pair.launch_ms)} and match its tempo to {textBpm(a.detected_bpm)} BPM ({pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}%).</li>
+            <li>At <strong>{stamp(pair.start_ms)}</strong> on A, start B on the same downbeat. Bring B in gradually over {pair.bars} bars while fading A out.</li>
+            <li>Complete the handoff near <strong>{stamp(pair.end_ms)}</strong> on A, when B reaches approximately <strong>{stamp(pair.drop_ms)}</strong>.</li></ol>
+            <p>The demo is a locally rendered volume crossfade, with up to two bars before launch and four bars after the handoff. It does not simulate EQ or controller moves. Check beatgrids, levels and phrasing by ear.</p>
+            {clip.index===i&&!clip.busy&&<p className="mixMoment">{time.ms<clip.launch*1000?"Demo: listen to deck A before launch":time.ms<clip.drop*1000?"Demo: B is coming in as A fades out":"Demo: handoff complete — deck B continues"}</p>}
+          </details></article>
       })}
     </div>
     <div className="mixPlayer"><PlayerButton time={time} disabled={!active||clip.busy}/>
@@ -217,7 +226,7 @@ function App(){
         setIndex(d.index)
         if(d.row?.wave||!d.row){setDetail(d.row);setMode("editor");setClip({index:-1})}
         else setDetail(prev=>({...prev,...d.row}))
-        if(d.row)setItems(old=>old.map((r,i)=>i===d.index?{...r,state:d.row.state}:r))
+        if(d.row)setItems(old=>old.map((r,i)=>i===d.index?{...r,state:d.row.state,saved_to_file:d.row.saved_to_file}:r))
       }
       if(d.kind==="time")setTime(d)
       if(d.kind==="pairs"){setMode("mix");setPairs(d.pairs)}
@@ -245,6 +254,8 @@ function App(){
     else setToast("Open Pulse Studio from the desktop launcher to connect your library.")
   },[])
   const row=detail&&items[index]?{...items[index],...detail}:null
+  const pending=items.map((r,i)=>({r,i})).filter(({r,i})=>i!==index&&r.state!=="Review"&&!r.saved_to_file)
+  const nextIndex=(pending.find(({i})=>i>index)||pending[0])?.i??-1
   const windowCommand=action=>window.chrome?.webview?.postMessage("window:"+action)
   function dragWindow(e){
     if(e.button!==0 || e.target.closest('button,[role="tab"],[role="menuitem"]'))return
@@ -295,7 +306,7 @@ function App(){
     </header>
     <main><LibraryPane {...{items,index,search,scan,crates,report}} onReport={()=>setShowReport(true)} pick={i=>{if(i!==index||mode==="mix"){setPad(1);send("select",{index:i})}}}/>
       {!row?<section className="emptyPage"><div className="vinyl"><Disc3/></div><h1>{scan.text||"Bring in your first track"}</h1><p>Drop MP3s or a folder here to find hot cues and preview transitions.</p><Add/></section>:
-         mode==="mix"?<Mix {...{pairs,items,time,clip,setClip}}/>:<Editor key={index} {...{row,index,time,pad,setPad,snap,setSnap,seek,select}}/>}
+         mode==="mix"?<Mix {...{pairs,items,time,clip,setClip}}/>:<Editor key={index} {...{row,index,time,pad,setPad,snap,setSnap,seek,select,nextIndex}} onNext={()=>{setPad(1);send("select",{index:nextIndex})}}/>}
     </main>
     {toast&&<button role="status" className="toast" onClick={()=>setToast("")}>{toast}<X size={15}/></button>}
     {showReport&&<ImportReportDialog items={report} scanning={!!scan.text} close={()=>setShowReport(false)}/>}

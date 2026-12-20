@@ -106,7 +106,8 @@ class Bridge(QObject):
             items.append(dict(id=self.session.key(row).name,title=row["title"], artist=row["artist"], bpm=model.guide(row)[0],detected_bpm=row['bpm'],
                               duration=row["duration"], art=self.covers[row["path"]],
                               key=key["camelot"] if key.get("status") == "estimated" else "—",
-                              state=model.state(row),warnings=row.get('warnings',[])))
+                              state=model.state(row),warnings=row.get('warnings',[]),
+                              saved_to_file='written_cues' in row and row['written_cues']==row['cues']))
         self.send("library", items=items)
         self.send("crates", crates=self.crates.items)
 
@@ -311,7 +312,7 @@ class Bridge(QObject):
         self.pairs = model.matches(self.rows)
         pairs = []
         for pair in self.pairs:
-            pairs.append({k: pair[k] for k in ("out_index", "in_index", "start_ms", "launch_ms",
+            pairs.append({k: pair[k] for k in ("out_index", "in_index", "start_ms", "launch_ms", "end_ms", "drop_ms",
                                                  "bars", "tempo_change", "scope", "blend")})
         self.send("pairs", pairs=pairs)
 

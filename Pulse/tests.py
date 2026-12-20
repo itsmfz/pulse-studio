@@ -364,6 +364,13 @@ class BlendTests(unittest.TestCase):
         self.assertLess(abs(y).max(),32767)
         with self.assertRaises(ValueError):audition.crossfade(a,b[:3],16000,48000,16000)
 
+    def test_preview_rejects_unusable_timing_before_decoding(self):
+        import audition
+        p=dict(start_ms=0,end_ms=16000,launch_ms=0,drop_ms=16000,bars=8)
+        for updates in (dict(bars=0),dict(end_ms=0),dict(drop_ms=0),dict(drop_ms=32000)):
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                audition.render(Path('.'),[],dict(p,**updates),1)
+
 class Serato08Tests(unittest.TestCase):
     def test_single_grid_lengths(self):
         packet=bytes([1,0])+struct.pack('>Iff',1,.125,120)

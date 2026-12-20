@@ -32,12 +32,16 @@ def crossfade(a,b,lead,n,post):
     return (y*(30000/max(1,np.max(abs(y))))).astype('<i2')
 
 def render(folder,paths,pair,number):
+    if pair['bars'] <= 0 or pair['end_ms'] <= pair['start_ms'] or pair['drop_ms'] <= pair['launch_ms']:
+        raise ValueError('Invalid transition timing')
     n=round((pair['end_ms']-pair['start_ms'])*RATE/1000)
     bar=n/pair['bars']
     begin=max(0,pair['start_ms']-round(2000*bar/RATE))
     lead=round((pair['start_ms']-begin)*RATE/1000)
     post=round(4*bar)
     ratio=(pair['drop_ms']-pair['launch_ms'])*RATE/(1000*n)
+    if not np.isfinite(ratio) or not .95 <= ratio <= 1.05:
+        raise ValueError('Transition tempo is outside the preview range')
     a=decode(paths[pair['out_index']],begin,lead+n)
     b=decode(paths[pair['in_index']],pair['launch_ms'],n+post,ratio)
     y=crossfade(a,b,lead,n,post)
