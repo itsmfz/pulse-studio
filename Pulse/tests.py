@@ -1,4 +1,4 @@
-import unittest, tempfile, hashlib, struct
+import unittest, tempfile, hashlib, struct, json
 from pathlib import Path
 import numpy as np
 import tags, engine
@@ -588,6 +588,39 @@ class ImportReportTests(unittest.TestCase):
             loaded=import_report.ImportReport(root)
             self.assertEqual(loaded.items[0]['reason'],'Check beatgrid')
             self.assertEqual(loaded.retry_paths([1]),[b])
+
+class SessionRecoveryTests(unittest.TestCase):
+    def test_unavailable_track_survives_saving_another_and_reappears(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root)
+            song=root/'track.mp3'; song.write_bytes(b'original')
+            row={'path':str(song),'signature':model.signature(song),'cues':[{'pad':1,'ms':1234}]}
+            session=model.Session(root/'session');session.rows.append(row);session.save(row)
+            original=session.key(row).read_bytes()
+            moved=root/'temporarily-offline.mp3';song.rename(moved)
+            offline=model.Session(root/'session');offline.load()
+            self.assertEqual(offline.rows,[])
+            self.assertEqual(offline.unavailable,[session.key(row).name])
+            offline.save()
+            self.assertEqual(session.key(row).read_bytes(),original)
+            moved.rename(song)
+            restored=model.Session(root/'session');restored.load()
+            self.assertEqual(restored.rows[0]['cues'],row['cues'])
+            self.assertEqual(restored.unavailable,[])
+
+    def test_changed_track_keeps_its_previous_entry(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root);song=root/'track.mp3';song.write_bytes(b'first')
+            row={'path':str(song),'signature':model.signature(song),'cues':[{'pad':1,'ms':99}]}
+            session=model.Session(root/'session');session.rows.append(row);session.save(row)
+            song.write_bytes(b'changed contents')
+            loaded=model.Session(root/'session');loaded.load();loaded.save()
+            self.assertEqual(loaded.unavailable,[session.key(row).name])
+            with self.assertRaisesRegex(ValueError,'protected'):loaded.save(row)
+            self.assertEqual(model.Session(root/'session').key(row).read_bytes(),session.key(row).read_bytes())
+            self.assertIn(session.key(row).name,json.loads(loaded.index.read_text(encoding='utf8'))['tracks'])
 
 class CrateTests(unittest.TestCase):
     def test_crates_persist_membership_and_preserve_tracks(self):

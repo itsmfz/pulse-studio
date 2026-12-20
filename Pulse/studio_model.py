@@ -257,18 +257,26 @@ class Session:
         self.index=self.root/'session.json'
         self.rows=[]
         self.checks={}
+        self.unavailable=[]
     def key(self,r):
         return self.root/(hashlib.sha256(r['path'].encode()).hexdigest()+'.json')
     def save(self,r=None):
-        if r:save_json(self.key(r),r)
-        save_json(self.index,dict(version=1,tracks=[self.key(x).name for x in self.rows],checks=self.checks))
+        if r:
+            if self.key(r).name in self.unavailable:
+                raise ValueError('The previous session entry is protected because its track is unavailable or changed.')
+            save_json(self.key(r),r)
+        names=[self.key(x).name for x in self.rows]
+        save_json(self.index,dict(version=1,tracks=names+[n for n in self.unavailable if n not in names],checks=self.checks))
     def load(self):
         if not self.index.exists():return
         info=json.loads(self.index.read_text(encoding='utf8'))
         self.checks=info.get('checks',{})
+        self.rows.clear()
+        self.unavailable=[]
         for filename in info['tracks']:
             if not re.fullmatch('[a-f0-9]{64}.json',filename):continue
             try:
                 row=json.loads((self.root/filename).read_text(encoding='utf8'))
                 if current(row):self.rows.append(row)
-            except (OSError,ValueError,KeyError):continue
+                else:self.unavailable.append(filename)
+            except (OSError,ValueError,KeyError,TypeError):self.unavailable.append(filename)

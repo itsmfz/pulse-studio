@@ -43,6 +43,8 @@ After an import, **Import report** lists tracks that are ready, need review, wer
 
 Use **To save**, **Saved**, and **Review** to navigate the preparation queue. **Next to save** opens the next eligible track; it does not save automatically. Saved means the current cues were written by this Pulse session, not that Serato has verified them.
 
+If a drive is disconnected or a source file changes, Pulse keeps the previous session entry and cue edits instead of replacing them. Reconnect or restore the original file and reopen Pulse to bring it back. A changed source cannot be reimported over its protected session entry.
+
 ### Desktop interface
 
 Pulse 1.3 uses [shadcn/ui](https://ui.shadcn.com/), React and Tailwind for the library, transport, pads and transition workspace. The [Windows host](Pulse/Window.cs) loads the bundled interface locally. It exchanges messages with the [Python controller](Pulse/desktop.py) over standard input and output. Playback, analysis and export stay on your PC.

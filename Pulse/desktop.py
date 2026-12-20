@@ -212,15 +212,21 @@ class Bridge(QObject):
     def enqueue(self, paths, existing_report=False):
         known = {Path(row["path"]) for row in self.rows} | set(self.queue) | {self.active}
         before = len(self.queue)
+        protected = 0
         for path in map(Path, paths):
             for item in model.music_files(path):
                 file = item.resolve()
+                if self.session.key({'path': str(file)}).name in self.session.unavailable:
+                    protected += 1
+                    continue
                 if file not in known:
                     self.queue.append(file)
                     known.add(file)
         if len(self.queue) == before:
-            self.notice("No new MP3 files found. Existing tracks are skipped.")
+            self.notice("A saved track has changed or was unavailable. Its previous edits are protected; restore the original file and reopen Pulse." if protected else "No new MP3 files found. Existing tracks are skipped.")
             return
+        if protected:
+            self.notice(f"{protected} previously saved track(s) have changed or were unavailable. Their edits are protected.")
         added = self.queue[before:]
         previous_items = copy.deepcopy(self.report.items)
         try:
@@ -460,6 +466,8 @@ class Bridge(QObject):
                 self.report_update()
                 if self.report.load_error:
                     self.notice('The previous import report could not be read. It will be backed up when you start a new import.')
+                elif self.session.unavailable:
+                    self.notice(f'{len(self.session.unavailable)} saved track(s) are unavailable or changed. Their library entries are protected; reconnect or restore the files and reopen Pulse.')
                 if self.rows:
                     self.select(self.index)
                 else:
@@ -494,6 +502,8 @@ class Bridge(QObject):
                 missing=[p for p in paths if not p.is_file()]
                 if missing:
                     raise ValueError(f'{len(missing)} selected file(s) are no longer available. Check their original folders.')
+                if any(self.session.key({'path':str(p.resolve())}).name in self.session.unavailable for p in paths):
+                    raise ValueError('A saved track has changed or was unavailable. Restore the original and reopen Pulse to protect its edits.')
                 known={Path(r['path']) for r in self.rows}
                 if any(p in known for p in paths):
                     raise ValueError('A selected track is already in the library.')
