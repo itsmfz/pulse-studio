@@ -16,7 +16,12 @@ def analyze(path,checks=None,visual=None):
     harmony.attach(result,x,SR)
     blend.attach(result,x,SR)
     if any(k.startswith('Serato Markers') for k in meta):
-        result['warnings'].append('Existing markers protected. No copy exported.')
+        if 'Serato Markers2' in meta and not any(k.startswith('Serato Markers') and k!='Serato Markers2' for k in meta):
+            try:
+                result['existing_serato_cues']=tags.inspect_cues(meta['Serato Markers2'])
+            except (ValueError,UnicodeError,IndexError):
+                pass  # Unknown formats remain protected and are never partially displayed.
+        result['warnings'].append('Existing Serato markers are protected; saving cues is unavailable for this track.')
     return result
 
 def main():

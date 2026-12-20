@@ -126,6 +126,7 @@ function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select,onNext,nextI
       <div className="stats">{[["BPM",textBpm(row.bpm)],["Key",row.key],["Length",stamp(total,false)]].map(([k,v])=><div key={k}><label>{k}</label><strong>{v}</strong></div>)}</div>
     </div>
     {review&&<div className="warning"><CircleAlert/> <strong>Review only</strong> <span>{row.warnings.join(" ")||"No reliable cue plan."} Edits stay on hold.</span><Button size="sm" variant="outline" onClick={()=>setGridDialog(true)}>Review grid</Button></div>}
+    {row.existing_serato_cues!=null&&<details className="seratoRead"><summary>Existing Serato hot cues · {row.existing_serato_cues.length}</summary><p>Read-only from this track. The pads below show Pulse’s separate suggestions; saving stays protected.</p><div>{row.existing_serato_cues.length?row.existing_serato_cues.map(c=><button key={c.pad} onClick={()=>seek(c.ms)} title="Seek to this existing cue"><b style={{color:tint(c.color)}}>{c.pad}</b> {c.name||'Untitled'} · {stamp(c.ms)}</button>):<span>No readable hot cue entries in this marker block.</span>}</div></details>}
     <div className="deck">
       <Wave {...{total,ms:time.ms,select,seek,place,snap,setSnap,pad}} row={guide} onGrid={()=>setGridDialog(true)}/>
       <div className="transport">

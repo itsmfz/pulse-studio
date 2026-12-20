@@ -258,3 +258,4 @@ header{padding-right:0}
 .queueSummary{padding:7px 2px 1px;color:#9ca2ad;font-size:11px}
 .mixGuide{margin-top:12px;padding-top:10px;border-top:1px solid #34363b;color:#b7bbc4;font-size:12px;line-height:1.5}
 .mixGuide summary{cursor:pointer;color:#d8dfd1;font-weight:600}.mixGuide ol{padding-left:19px;margin:10px 0}.mixGuide li{margin:6px 0}.mixGuide strong{color:#eef0e9}.mixGuide p{margin:8px 0}.mixGuide .mixMoment{color:#c4f279}
+.seratoRead{border:1px solid #34383e;border-radius:8px;padding:8px 12px;margin:0 0 8px;color:#c3c8ce;font-size:12px}.seratoRead summary{cursor:pointer;color:#e3e6e9;font-weight:600}.seratoRead p{margin:7px 0;color:#aeb4bd}.seratoRead div{display:flex;flex-wrap:wrap;gap:6px}.seratoRead button{background:#292c31;border-radius:5px;padding:5px 8px;text-align:left}.seratoRead button:hover{background:#353941}

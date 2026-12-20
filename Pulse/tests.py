@@ -1,4 +1,4 @@
-import unittest, tempfile, hashlib, struct, json
+import unittest, tempfile, hashlib, struct, json, base64
 from pathlib import Path
 import numpy as np
 import tags, engine
@@ -59,6 +59,65 @@ class PhraseTests(unittest.TestCase):
         for invalid in (dict(support='count only'),dict(bars=8),dict(target='DROP 2')):
             b['phrases']['entries']=[{**entry,**invalid}]
             self.assertFalse(engine.phrases.matches([a,b]))
+
+class TempoSearchTests(unittest.TestCase):
+    def test_fast_search_runs_when_house_search_cannot_lock(self):
+        from unittest.mock import patch
+        fast=(.375,.05,.4,2.0,.8)
+        with patch.object(engine,'clock',side_effect=[ValueError('No stable recurring attacks'),fast]), \
+             patch.object(engine,'drift',return_value=[0]*8):
+            result=engine.plan(np.zeros((1,2)),np.zeros((1,2)))
+        self.assertEqual(result['bpm'],160)
+        self.assertTrue(result['warnings'])  # Weak beat-position evidence remains on hold.
+        self.assertEqual(result['cues'],[])
+
+    def test_both_failed_searches_preserve_failure(self):
+        from unittest.mock import patch
+        with patch.object(engine,'clock',side_effect=[ValueError('house failed'),ValueError('fast failed')]):
+            with self.assertRaisesRegex(ValueError,'house failed'):
+                engine.plan(np.zeros((1,2)),np.zeros((1,2)))
+
+class ExistingCueInspectionTests(unittest.TestCase):
+    def blob(self,records):
+        raw=b'\1\1'+b''.join(name+b'\0'+struct.pack('>I',len(data))+data for name,data in records)+b'\0'
+        return (b'\1\1'+base64.b64encode(raw).rstrip(b'=')).ljust(470,b'\0')
+
+    def test_cues_are_read_among_unchanged_non_cue_records(self):
+        cue=struct.pack('>BBIB3sH',0,3,123456,0,bytes.fromhex('ff8800'),0)+'Drop'.encode()+b'\0'
+        blob=self.blob([(b'COLOR',b'\0\xff\xff\xff'),(b'CUE',cue),(b'LOOP',b'opaque loop data')])
+        before=bytes(blob)
+        self.assertEqual(tags.inspect_cues(blob),[dict(pad=4,ms=123456,color='ff8800',name='Drop')])
+        self.assertEqual(blob,before)
+
+    def test_ambiguous_or_malformed_data_is_not_partially_displayed(self):
+        cue=struct.pack('>BBIB3sH',0,0,10,0,b'\xff\0\0',0)+b'In\0'
+        with self.assertRaises(ValueError):tags.inspect_cues(self.blob([(b'CUE',cue),(b'CUE',cue)]))
+        with self.assertRaises(ValueError):tags.inspect_cues(self.blob([(b'CUE',cue[:-1])]))
+        with self.assertRaises(ValueError):tags.inspect_cues(b'\2\1bad')
+
+    def test_analysis_exposes_only_unambiguous_existing_markers(self):
+        import pulse
+        from unittest.mock import patch
+        cue=struct.pack('>BBIB3sH',0,0,200,0,b'\xff\0\0',0)+b'In\0'
+        def geob(name,data):
+            return tags.frame(3,b'GEOB',b'\0application/octet-stream\0\0'+name+b'\0'+data)
+        with tempfile.TemporaryDirectory() as root:
+            file=Path(root)/'track.mp3'
+            def write(frames):
+                content=b''.join(frames)
+                file.write_bytes(b'ID3\3\0\0'+tags.sync(len(content))+content+b'\xff\xfb'+bytes(50))
+            plan=dict(bpm=120,source='audio',cues=[],warnings=[])
+            with patch.object(pulse,'audio',return_value=np.ones(16000)), \
+                 patch.object(pulse,'features',return_value=(None,None)), \
+                 patch.object(pulse,'checked_plan',side_effect=lambda *a:dict(plan)), \
+                 patch.object(pulse.harmony,'attach'),patch.object(pulse.blend,'attach'):
+                marker=geob(b'Serato Markers2',self.blob([(b'CUE',cue)]))
+                write([marker]); result=pulse.analyze(file)
+                self.assertEqual(result['existing_serato_cues'][0]['ms'],200)
+                self.assertTrue(result['warnings'])
+                write([marker,geob(b'Serato Markers_',b'legacy')]); result=pulse.analyze(file)
+                self.assertNotIn('existing_serato_cues',result)
+                self.assertTrue(result['warnings'])
 
 class ReturnTests(unittest.TestCase):
     def setUp(self):

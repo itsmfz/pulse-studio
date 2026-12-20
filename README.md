@@ -82,6 +82,8 @@ Choose **Preview** to hear a locally rendered crossfade and open **How to mix th
 
 Tracks on hold are not saved. Existing Serato markers are protected unless they exactly match a marker block that this Pulse session previously wrote. This protects existing cues and unsupported markers. A manually adjusted grid is a local guide. Pulse does not write it into Serato.
 
+For supported `Serato Markers2` data with no competing legacy marker block, Pulse can show existing hot cues in a separate read-only panel after analysis. Other marker formats remain protected and may not be displayed. This panel does not merge or write cues; the hot-cue pads still show Pulse's separate suggestions.
+
 To export copies instead, use **More options → Export selected copy** or **Export eligible copies**. For a timing report after Serato analyzes exported copies, use **More options → Check analyzed copies** with their `plan.json`.
 
 ## Under the hood

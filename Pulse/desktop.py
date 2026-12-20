@@ -140,6 +140,7 @@ class Bridge(QObject):
                       manual_grid=bool(row.get('local_grid')), detected_bpm=row['bpm'],
                       detected_anchor=row.get('anchor_ms'),
                       saved_to_file='written_cues' in row and row['written_cues']==row['cues'],
+                      existing_serato_cues=row.get('existing_serato_cues'),
                       builds=row.get("builds", []), stability=row.get("stability"),
                       periodicity=row.get("periodicity"), peak=row.get("peak_ratio"))
         if full:

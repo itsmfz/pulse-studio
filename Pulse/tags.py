@@ -98,6 +98,38 @@ def read_new_cues(blob):
     if raw[pos:]!=b'\0':raise ValueError('Malformed marker trailer')
     return cues
 
+def inspect_cues(blob):
+    """Read supported Markers2 cue records without changing any Serato data.
+
+    Other records (including loops) are skipped by their declared length. Reject
+    malformed or ambiguous cue records instead of presenting partial results.
+    """
+    if blob[:2]!=b'\1\1':raise ValueError('Unsupported marker version')
+    text=b''.join(blob[2:].rstrip(b'\0').split())
+    if len(text)%4==1:text+=b'A'  # Some Serato versions emit an incomplete final base64 group.
+    raw=base64.b64decode(text+b'='*(-len(text)%4),validate=True)
+    if raw[:2]!=b'\1\1':raise ValueError('Unsupported marker data')
+    pos=2
+    cues=[]
+    while pos<len(raw) and raw[pos]:
+        end=raw.find(b'\0',pos)
+        if end<0 or end==pos or end+5>len(raw):raise ValueError('Invalid marker record')
+        name=raw[pos:end]
+        size=int.from_bytes(raw[end+1:end+5],'big')
+        start=end+5
+        if size<1 or start+size>len(raw):raise ValueError('Invalid marker length')
+        data=raw[start:start+size]
+        if name==b'CUE':
+            if len(data)<13 or data[-1:]!=b'\0' or b'\0' in data[12:-1] or data[1]>=8:
+                raise ValueError('Unsupported cue record')
+            pad=data[1]+1
+            if any(c['pad']==pad for c in cues):raise ValueError('Duplicate cue pad')
+            cues.append(dict(pad=pad,ms=int.from_bytes(data[2:6],'big'),
+                             color=data[7:10].hex(),name=data[12:-1].decode('utf8')))
+        pos=start+size
+    if raw[pos:]!=b'\0':raise ValueError('Invalid marker trailer')
+    return sorted(cues,key=lambda c:c['pad'])
+
 def export(path,out,result,owned_cues=None):
     """Create a verified copy, replacing only a marker block Pulse can identify."""
     if not result['cues'] or result['warnings']:raise ValueError('Track on hold')

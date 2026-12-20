@@ -268,16 +268,24 @@ def select(x,c,o,t,a,builds=None,checks=None):
     return sorted(cues,key=lambda q:q['ms'])
 
 def plan(p,f,grid=None):
-    t,a,periodicity,peak,support=clock(f)
+    slow_error=None
+    try:
+        slow=clock(f)
+    except ValueError as exc:
+        slow=None
+        slow_error=exc
     # Consider faster EDM only when its rhythm is substantially stronger.
     # Keep the established house result when competing tempi are ambiguous.
     if grid is None or 141 < grid[1] <= 190:
         try:
             fast=clock(f,141,190)
-            if fast[2] > periodicity * 1.12 and fast[2] >= .32:
-                t,a,periodicity,peak,support=fast
+            if fast[2] >= .32 and (slow is None or fast[2] > slow[2] * 1.12):
+                slow=fast
         except ValueError:
             pass
+    if slow is None:
+        raise slow_error or ValueError('No stable recurring attacks')
+    t,a,periodicity,peak,support=slow
     errors=drift(f,t,a)
     result=dict(bpm=round(60/t,3),source='audio',periodicity=round(periodicity,3),
                 peak_ratio=round(peak,2),attack_support=round(support,3),window_offsets_ms=errors,cues=[],warnings=[])
