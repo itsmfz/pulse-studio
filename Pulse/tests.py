@@ -253,6 +253,21 @@ class Tests(unittest.TestCase):
         self.assertEqual(r['anchor_ms'],83)
         self.assertFalse(engine.plan(self.p,self.f,(.583,120))['cues'])
         self.assertFalse(engine.plan(self.p,self.f,(.083,121))['cues'])
+
+    def test_disagreeing_grid_gives_non_writable_audio_review_cues(self):
+        import studio_model as model
+        r=engine.checked_plan(self.p,self.f,(.583,120))
+        self.assertTrue(r['warnings'])
+        self.assertEqual(r['cues'],[])
+        self.assertTrue(r['review_cues'])
+        self.assertAlmostEqual(r['anchor_ms'],83,delta=20)
+        self.assertIn('Audio-only suggestions',r['warnings'][0])
+        r.update(base=[],path='unused.mp3')
+        self.assertEqual(model.state(r),'Review')
+        with self.assertRaises(ValueError):model.save_original(r)
+        invalid=engine.plan(self.p,self.f,(.1,45))
+        self.assertTrue(invalid['review_cues'])
+        self.assertEqual(invalid['cues'],[])
     def test_silence(self):
         with self.assertRaises(ValueError):engine.features(np.zeros(61*engine.SR))
     def test_tags(self):

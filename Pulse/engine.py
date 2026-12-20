@@ -301,19 +301,37 @@ def plan(p,f,grid=None):
         elif np.percentile(np.abs(errors),85)>32: reasons.append('beat timing drifts across sections')
         return hold('Review tempo and beatgrid: '+', '.join(reasons)+'.')
     x,c,o=structure(p,f,t,a)
+    audio_x,audio_c,audio_o,audio_t,audio_a=x,c,o,t,a
+    def grid_review(why):
+        # Preserve audible suggestions as a local review plan; they are not a
+        # checked Serato grid and must never enter the writable cue list.
+        builds=[dict(name=f'BUILD {i}',pad=PADS[f'BUILD {i}'],status='not assessed',
+                     reason='No corresponding drop selected') for i in (1,2)]
+        checks=[]
+        cues=select(audio_x,audio_c,audio_o,audio_t,audio_a,builds,checks)
+        if cues:
+            rhythm=mixout.percussion(f,audio_t,audio_a,len(audio_x),STEP)
+            out=mixout.decide(audio_x,audio_c,audio_o,audio_t,audio_a,cues,rhythm)
+            if out['status']=='detected':
+                cues.append(dict(name='OUT',pad=8,color=COLORS[7],
+                                 **{k:out[k] for k in ('beat','ms','score','reason')}))
+            result.update(anchor_ms=round(audio_a*1000),phrase_offset_beats=audio_o,
+                          review_cues=sorted(cues,key=lambda q:q['ms']),builds=builds,
+                          returns=checks,mixout=out)
+        return hold(why+' Audio-only suggestions are for review and cannot be saved until resolved.')
     if grid is not None:
         g,bpm=grid
         if not (np.isfinite(g) and 0<=g<len(f)*STEP and 95<=bpm<=190):
-            return hold('Invalid or out-of-range Serato grid.')
+            return grid_review('Invalid or out-of-range Serato grid.')
         gt=60/bpm
         offset=round((g-a)/t)
         first=g-offset*gt
         if max(abs(first-a),abs(first-a+len(x)*(gt-t)))>.045 or (offset-o)%4:
-            return hold('Serato grid and audio disagree. Check downbeat in Serato.')
+            return grid_review('Serato grid and audio disagree. Check downbeat in Serato.')
         t,a=gt,first
         x,c,o=structure(p,f,t,a)
         if (offset-o)%4:
-            return hold('Downbeat changed after grid alignment. Review manually.')
+            return grid_review('Downbeat changed after grid alignment. Review manually.')
         result.update(source='Serato constant grid checked against audio',bpm=round(bpm,3))
     builds=[dict(name=f'BUILD {i}',pad=PADS[f'BUILD {i}'],status='not assessed',
                  reason='No corresponding drop selected') for i in (1,2)]

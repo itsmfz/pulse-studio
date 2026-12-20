@@ -39,6 +39,8 @@ Create a crate in the library with the plus button. Use a track's options menu t
 
 The Review filter gathers tracks with warnings. You can place and move cues while reviewing, adjust the local beatgrid guide, and preview one, two or four bars around a cue. Those edits stay in the local review plan while warnings remain, and the track is skipped during export. Use a track's options menu to reanalyze it with the current detector. Tracks with existing edits are protected from reanalysis. Grid edits in Pulse do not change the grid in Serato.
 
+When a stable audio grid disagrees with the Serato grid, Pulse may show audio-only cue suggestions for listening in Review. These are provisional: they do not change the Serato grid and cannot be saved while the conflict remains. Check the downbeat and timing in Serato before relying on them.
+
 After an import, **Import report** lists tracks that are ready, need review, were skipped or were stopped. Open a reviewed track directly or retry skipped and stopped files. The report is stored locally with the Pulse session and includes the original file paths. A new import replaces the previous report. If Pulse closes during an import, unfinished tracks appear as stopped when it next opens.
 
 Use **To save**, **Saved**, and **Review** to navigate the preparation queue. **Next to save** opens the next eligible track; it does not save automatically. Saved means the current cues were written by this Pulse session, not that Serato has verified them.
