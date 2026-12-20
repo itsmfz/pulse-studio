@@ -61,6 +61,7 @@ class Bridge(QObject):
         self.generation = 0
         self.saved_position = 0
         self.exporting = False
+        self.saving = False
         self.clips = tempfile.TemporaryDirectory(prefix="PulseMix-")
         self.output = QAudioOutput(self)
         self.output.setVolume(.57)
@@ -102,7 +103,7 @@ class Bridge(QObject):
             if row["path"] not in self.covers:
                 self.covers[row["path"]] = cover(row)
             key = row["harmony"]
-            items.append(dict(id=self.session.key(row).name,title=row["title"], artist=row["artist"], bpm=row["bpm"],
+            items.append(dict(id=self.session.key(row).name,title=row["title"], artist=row["artist"], bpm=model.guide(row)[0],detected_bpm=row['bpm'],
                               duration=row["duration"], art=self.covers[row["path"]],
                               key=key["camelot"] if key.get("status") == "estimated" else "—",
                               state=model.state(row),warnings=row.get('warnings',[])))
@@ -131,9 +132,13 @@ class Bridge(QObject):
             self.send("track", row=None, index=0)
             return
         row = self.rows[self.index]
+        bpm,anchor=model.guide(row)
         detail = dict(cues=row.get("review_cues", row["cues"]), warnings=row["warnings"],
-                      state=model.state(row), undo=bool(self.history), anchor=row.get("anchor_ms"),
-                      phase=row.get("phrase_offset_beats", 0), source=row["source"],
+                      state=model.state(row), undo=bool(self.history), anchor=anchor,bpm=bpm,
+                      phase=0 if row.get('local_grid') else row.get("phrase_offset_beats", 0), source='Manual guide' if row.get('local_grid') else row["source"],
+                      manual_grid=bool(row.get('local_grid')), detected_bpm=row['bpm'],
+                      detected_anchor=row.get('anchor_ms'),
+                      saved_to_file='written_cues' in row and row['written_cues']==row['cues'],
                       builds=row.get("builds", []), stability=row.get("stability"),
                       periodicity=row.get("periodicity"), peak=row.get("peak_ratio"))
         if full:
@@ -160,6 +165,8 @@ class Bridge(QObject):
         self.transport()
 
     def edit(self, action, data):
+        if self.saving:
+            raise ValueError('Wait until the current save finishes.')
         row = self.rows[self.index]
         review = model.state(row) == "Review"
         if action == "undo":
@@ -205,9 +212,7 @@ class Bridge(QObject):
         known = {Path(row["path"]) for row in self.rows} | set(self.queue) | {self.active}
         before = len(self.queue)
         for path in map(Path, paths):
-            for item in (path.rglob("*.mp3") if path.is_dir() else [path]):
-                if item.suffix.lower() != ".mp3" or not item.is_file():
-                    continue
+            for item in model.music_files(path):
                 file = item.resolve()
                 if file not in known:
                     self.queue.append(file)
@@ -276,10 +281,10 @@ class Bridge(QObject):
         self.run(lambda: model.scan(path, checks), done, failed)
 
     def rescan(self, index):
-        if self.active or self.jobs:
+        if self.active or self.jobs or self.saving:
             raise ValueError('Wait for current work to finish before reanalyzing.')
         row = self.rows[index]
-        if row['cues'] != row.get('base',[]) or row.get('review_original') is not None:
+        if row['cues'] != row.get('base',[]) or row.get('review_original') is not None or row.get('local_grid'):
             raise ValueError('This track has cue edits. Reset or keep them before reanalyzing.')
         self.send('scan', text='Reanalyzing', file=row['file'])
         checks = self.session.checks.copy()
@@ -361,6 +366,53 @@ class Bridge(QObject):
                 self.open_folder(result[0])
 
             self.run(lambda: model.export(ready, folder), done, finish)
+
+    def save_one(self):
+        if self.saving or self.exporting:
+            return
+        row=self.rows[self.index]
+        if model.state(row)=='Review' or not row['cues']:
+            raise ValueError('Review this track before saving cues to the MP3.')
+        if row.get('written_cues')==row['cues']:
+            self.notice('These cues are already saved to this MP3.')
+            return
+        snapshot=copy.deepcopy(row)
+        position=self.player.position()
+        if not self.mixing:
+            self.player.stop()
+            self.player.setSource(QUrl())
+        self.saving=True
+        self.send('saving',busy=True)
+        self.notice('Backing up the original and saving cues.')
+
+        def finish():
+            self.saving=False
+            self.send('saving',busy=False)
+            if self.rows and self.rows[self.index] is row and not self.mixing:
+                self.pending_position=position
+                self.player.setSource(QUrl.fromLocalFile(row['path']))
+
+        def done(result):
+            row.update(sha256=result['sha256'],signature=result['signature'],
+                       written_cues=copy.deepcopy(snapshot['cues']))
+            try:
+                self.session.save(row)
+            except Exception as exc:
+                logging.exception('Saved MP3 but could not update Pulse session')
+                self.notice('Cues were saved, but Pulse could not update its session. Backup: '+result['backup']+' — '+str(exc))
+                finish()
+                return
+            finish()
+            self.library()
+            if self.rows and self.rows[self.index] is row:self.track()
+            self.notice('Cues saved to the MP3. Backup: '+result['backup'])
+
+        def failed(message):
+            finish()
+            self.notice('Could not save cues: '+message)
+
+        # Release the media decoder before replacing the MP3 on Windows.
+        QTimer.singleShot(150,lambda:self.run(lambda:model.save_original(snapshot),done,failed))
 
     def open_folder(self, folder):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
@@ -468,26 +520,25 @@ class Bridge(QObject):
                 elif op == "cue_preview" and not self.mixing:
                     cue = next((c for c in self.rows[self.index].get("review_cues",self.rows[self.index]["cues"]) if c['pad']==int(d['pad'])),None)
                     if cue:
-                        self.preview_end = min(round(self.rows[self.index]['duration']*1000),cue['ms']+4000)
-                        self.player.setPosition(max(0,cue['ms']-4000))
+                        bars=int(d.get('bars',1))
+                        if bars not in (1,2,4):raise ValueError('Choose 1, 2 or 4 bars.')
+                        duration=bars*240000/model.guide(self.rows[self.index])[0]
+                        self.preview_end = min(round(self.rows[self.index]['duration']*1000),round(cue['ms']+duration))
+                        self.player.setPosition(max(0,round(cue['ms']-duration)))
                         self.player.play()
-                elif op == "review_grid" and not self.mixing and int(d['index']) == self.index:
+                elif op in ("review_grid", "grid_reset") and not self.mixing and int(d['index']) == self.index:
                     row=self.rows[self.index]
-                    if model.state(row) != 'Review':
-                        raise ValueError('Manual grid adjustments are available on review tracks.')
-                    bpm=float(d['bpm'])
-                    anchor=float(d['anchor'])
-                    if not (math.isfinite(bpm) and 60<=bpm<=220 and math.isfinite(anchor) and 0<=anchor<row['duration']*1000):
-                        raise ValueError('Enter a BPM from 60 to 220 and a first beat inside the track.')
-                    before=(row['bpm'],row.get('anchor_ms'),row.get('source'))
-                    row.update(bpm=bpm,anchor_ms=round(anchor),source='Manual review grid')
+                    before=copy.deepcopy(row.get('local_grid'))
+                    if op == 'grid_reset':row.pop('local_grid',None)
+                    else:model.set_guide(row,d['bpm'],d['anchor'])
                     try:self.session.save(row)
                     except Exception:
-                        row['bpm'],row['anchor_ms'],row['source']=before
+                        if before is None:row.pop('local_grid',None)
+                        else:row['local_grid']=before
                         raise
                     self.library()
                     self.track()
-                    self.notice('Grid saved for review. Export remains blocked while warnings remain.')
+                    self.notice('Local grid guide saved. Serato beatgrids and transition analysis are unchanged.')
                 elif op == "seek":
                     self.preview_end = None
                     target = max(0, round(d["ms"]))
@@ -509,11 +560,14 @@ class Bridge(QObject):
                     self.preview(int(d["index"]))
                 elif op == "export":
                     self.export(d["all"])
+                elif op == "save_one" and not self.mixing and int(d['index']) == self.index:
+                    self.save_one()
                 elif op == "rescan":
                     self.rescan(int(d["index"]))
                 elif op == "reveal":
                     self.open_folder(Path(self.rows[d["index"]]["path"]).parent)
                 elif op == "remove":
+                    if self.saving:raise ValueError('Wait for the save to finish.')
                     i = int(d["index"])
                     row = self.rows[i]
                     if QMessageBox.question(self.window, "Remove track",
@@ -619,7 +673,7 @@ class Desktop(QWidget):
 
 
     def finish_when_idle(self):
-        if self.bridge.jobs or self.bridge.active:
+        if self.bridge.jobs or self.bridge.active or self.bridge.saving:
             self.bridge.notice("Finishing the current task before closing…")
             QTimer.singleShot(350, self.finish_when_idle)
         else:
@@ -627,7 +681,7 @@ class Desktop(QWidget):
 
     def finished(self, status, *args):
         self.bridge.queue.clear()
-        if self.bridge.jobs:
+        if self.bridge.jobs or self.bridge.saving:
             QTimer.singleShot(200, lambda: self.finished(status))
             return
         self.bridge.player.stop()

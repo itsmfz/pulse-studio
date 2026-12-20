@@ -98,15 +98,20 @@ def read_new_cues(blob):
     if raw[pos:]!=b'\0':raise ValueError('Malformed marker trailer')
     return cues
 
-def export(path,out,result):
-    """Create only a new copy. Never replace any existing marker container."""
+def export(path,out,result,owned_cues=None):
+    """Create a verified copy, replacing only a marker block Pulse can identify."""
     if not result['cues'] or result['warnings']:raise ValueError('Track on hold')
     src=path.read_bytes()
     if hashlib.sha256(src).hexdigest()!=result['sha256']:raise ValueError('Source changed')
     v,items,audio=parse(src)
     tags=objects(items)
-    if any(k.startswith('Serato Markers') for k in tags):
-        raise ValueError('Existing markers protected. Use a clean backup.')
+    existing=[k for k in tags if k.startswith('Serato Markers')]
+    if existing:
+        # Unknown Serato containers may include loops, flips and other data.
+        # Only replace the exact block previously written by this Pulse session.
+        if existing!=['Serato Markers2'] or owned_cues is None or tags['Serato Markers2']!=markers(owned_cues):
+            raise ValueError('Existing markers protected. Pulse cannot safely replace these Serato markers.')
+        items=[raw for raw in items if not (raw[:4]==b'GEOB' and geob(raw[10:])[0]=='Serato Markers2')]
     if audio.startswith(b'ID3'):raise ValueError('Stacked tags')
     block=frame(v,b'GEOB',b'\0application/octet-stream\0\0Serato Markers2\0'+markers(result['cues']))
     content=b''.join(items)+block+bytes(1024)

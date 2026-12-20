@@ -1,10 +1,23 @@
 """Local Pulse studio data. Sources are opened read-only."""
-import os, json, hashlib, shutil, tempfile, copy, re, base64
+import os, json, hashlib, shutil, tempfile, copy, re, base64, datetime, uuid
 from pathlib import Path
 import numpy as np
 import pulse, tags, engine, audition, listening
 
 ROLES=list(engine.PADS)
+
+def music_files(path,recursive=True):
+    """Avoid importing Pulse's own backups during a normal folder scan."""
+    path=Path(path)
+    if not path.is_dir():
+        if path.is_file() and path.suffix.lower()=='.mp3':yield path
+        return
+    files=path.rglob('*') if recursive else path.glob('*')
+    for f in files:
+        if f.is_file() and f.suffix.lower()=='.mp3' and not any(
+                part.casefold()=='pulse backups' or part.casefold().startswith('.pulse-save-')
+                for part in f.relative_to(path).parts[:-1]):
+            yield f
 
 def ffmpeg():
     if shutil.which('ffmpeg'):return True
@@ -62,6 +75,17 @@ def state(r):
     if r['cues']!=r['base']:return 'Edited'
     return 'Ready'
 
+def guide(r):
+    """Return the editable local guide without changing the detected analysis."""
+    manual=r.get('local_grid')
+    return (manual['bpm'],manual['anchor_ms']) if manual else (r['bpm'],r.get('anchor_ms'))
+
+def set_guide(r,bpm,anchor):
+    bpm,anchor=float(bpm),float(anchor)
+    if not (np.isfinite(bpm) and 60<=bpm<=220 and np.isfinite(anchor) and 0<=anchor<r['duration']*1000):
+        raise ValueError('Enter a BPM from 60 to 220 and a beat inside the track.')
+    r['local_grid']=dict(bpm=bpm,anchor_ms=round(anchor))
+
 def change(r,pad,ms=None,name=None,color=None,remove=False,review=False):
     if state(r)=='Review' and not review:raise ValueError('This track is on hold')
     if pad not in range(1,9):raise ValueError('Choose a pad from 1 to 8')
@@ -84,7 +108,8 @@ def change(r,pad,ms=None,name=None,color=None,remove=False,review=False):
             ms=round(ms)
             if not 0<=ms<round(r['duration']*1000):raise ValueError('Outside the track')
             if any(q!=old and abs(q['ms']-ms)<10 for q in cues):raise ValueError('Another pad occupies this position')
-            old.update(ms=ms,beat=round((ms-r.get('anchor_ms',0))*r['bpm']/60000))
+            bpm,anchor=guide(r)
+            old.update(ms=ms,beat=round((ms-(anchor or 0))*bpm/60000))
         old.update(score=None,reason='Manual edit')
     return sorted(cues,key=lambda q:q['ms'])
 
@@ -96,6 +121,52 @@ def save_json(path,data):
 
 def public(r):
     return {k:v for k,v in r.items() if k not in ('path','base','wave','art','signature')}
+
+def save_original(row):
+    """Back up and verify one original before replacing it with a tagged file."""
+    if state(row)=='Review' or not row['cues']:
+        raise ValueError('This track is on hold or has no cues to save.')
+    source=Path(row['path'])
+    if source.is_symlink() or not source.is_file():
+        raise ValueError('Choose an available regular MP3 file.')
+    before=source.stat()
+    if before.st_nlink>1:
+        raise ValueError('This file has multiple hard links. Make a separate copy first.')
+    if (before.st_size,before.st_mtime_ns)!=tuple(row['signature']):
+        raise ValueError('Source changed since analysis. Reimport it before saving.')
+    backup_folder=source.parent/'Pulse Backups'
+    backup_folder.mkdir(exist_ok=True)
+    backup=backup_folder/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:8]+'-'+source.name)
+    digest=hashlib.sha256()
+    with source.open('rb') as src,backup.open('xb') as dst:
+        while True:
+            block=src.read(1024*1024)
+            if not block:break
+            dst.write(block)
+            digest.update(block)
+        dst.flush()
+        os.fsync(dst.fileno())
+    if digest.hexdigest()!=row['sha256'] or hashlib.sha256(backup.read_bytes()).hexdigest()!=row['sha256']:
+        raise ValueError('Source changed during backup. The original was not replaced.')
+    with tempfile.TemporaryDirectory(prefix='.pulse-save-',dir=source.parent) as temp:
+        candidate=Path(temp)/source.name
+        tags.export(source,candidate,row,owned_cues=row.get('written_cues'))
+        with candidate.open('rb+') as fp:
+            fp.flush()
+            os.fsync(fp.fileno())
+        shutil.copystat(source,candidate)
+        current=source.stat()
+        if (current.st_size,current.st_mtime_ns)!=(before.st_size,before.st_mtime_ns) or hashlib.sha256(source.read_bytes()).hexdigest()!=row['sha256']:
+            raise ValueError('Source changed during saving. The original was not replaced.')
+        expected=hashlib.sha256(candidate.read_bytes()).hexdigest()
+        os.replace(candidate,source)
+    try:
+        actual=hashlib.sha256(source.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise IOError('Cues may have been saved, but the file could not be verified. Original backup: '+str(backup)) from exc
+    if actual!=expected:
+        raise IOError('Saved file did not verify. Original backup: '+str(backup))
+    return dict(sha256=actual,signature=signature(source),backup=str(backup))
 
 def export(rows,root):
     dest=Path(tempfile.mkdtemp(prefix='Pulse-',dir=root))

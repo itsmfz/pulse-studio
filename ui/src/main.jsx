@@ -88,14 +88,30 @@ function NameDialog({cue,close,edit}){
 function PlayerButton({time,disabled=false}){
   return <Button className="play" aria-label={time.playing?"Pause":"Play"} disabled={disabled} onClick={()=>send("toggle")}>{time.playing?<Pause/>:<Play/>}</Button>
 }
-function GridDialog({row,index,close}){
+function GridDialog({row,index,position,close,onPreview}){
   const [bpm,setBpm]=useState(String(row.bpm)),[anchor,setAnchor]=useState(String(row.anchor??0))
-  return <Dialog open onOpenChange={close}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Review beatgrid</DialogTitle><DialogDescription>Enter the tempo and first beat in milliseconds. This changes the guide in Pulse and keeps the track on hold.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();send('review_grid',{index,bpm:Number(bpm),anchor:Number(anchor)});close()}}><label className="field">BPM<Input type="number" step="0.01" min="60" max="220" required value={bpm} onChange={e=>setBpm(e.target.value)}/></label><label className="field">First beat (ms)<Input type="number" step="1" min="0" max={Math.round(row.duration*1000)-1} required value={anchor} onChange={e=>setAnchor(e.target.value)}/></label><DialogFooter><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button>Save grid</Button></DialogFooter></form></DialogContent></Dialog>
+  const taps=useRef([])
+  const valid=bpm!==''&&anchor!==''&&Number(bpm)>=60&&Number(bpm)<=220&&Number(anchor)>=0&&Number(anchor)<row.duration*1000
+  useEffect(()=>{if(valid)onPreview({bpm:Number(bpm),anchor:Number(anchor)})},[bpm,anchor])
+  function tap(){
+    const now=performance.now()
+    if(taps.current.length&&now-taps.current[taps.current.length-1]>2000)taps.current=[]
+    taps.current=[...taps.current.slice(-7),now]
+    if(taps.current.length>=3){
+      const intervals=taps.current.slice(1).map((t,i)=>t-taps.current[i]).sort((a,b)=>a-b)
+      const value=60000/intervals[Math.floor(intervals.length/2)]
+      if(value>=60&&value<=220)setBpm(value.toFixed(2))
+    }
+  }
+  const step=valid?60000/Number(bpm):0
+  return <Dialog open onOpenChange={close}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Edit beatgrid guide</DialogTitle><DialogDescription>Changes are previewed on the waveform and saved locally. Serato's beatgrid and transition analysis are unchanged.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();send('review_grid',{index,bpm:Number(bpm),anchor:Number(anchor)});close()}}><label className="field">BPM<div className="gridControls"><Input type="number" step="0.01" min="60" max="220" required value={bpm} onChange={e=>setBpm(e.target.value)}/><Button type="button" variant="outline" onClick={tap}>Tap tempo</Button></div></label><label className="field">Beat position (ms)<div className="gridControls"><Input type="number" step="1" min="0" max={Math.round(row.duration*1000)-1} required value={anchor} onChange={e=>setAnchor(e.target.value)}/><Button type="button" variant="outline" onClick={()=>setAnchor(String(Math.round(position)))}>Use playhead</Button></div></label><div className="gridNudge"><Button type="button" variant="outline" size="sm" disabled={!valid||Number(anchor)-step<0} onClick={()=>setAnchor(String(Math.round(Number(anchor)-step)))}>−1 beat</Button><Button type="button" variant="outline" size="sm" disabled={!valid||Number(anchor)+step>=row.duration*1000} onClick={()=>setAnchor(String(Math.round(Number(anchor)+step)))}>+1 beat</Button><span>Move the guide one beat</span></div><DialogFooter>{row.manual_grid&&<Button type="button" variant="ghost" onClick={()=>{send('grid_reset',{index});close()}}>Reset to detected</Button>}<Button type="button" variant="outline" onClick={close}>Cancel</Button><Button disabled={!valid}>Save grid</Button></DialogFooter></form></DialogContent></Dialog>
 }
 function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select}){
   const [dialog,setDialog]=useState(null)
   const [gridDialog,setGridDialog]=useState(false)
+  const [gridPreview,setGridPreview]=useState(null),[previewBars,setPreviewBars]=useState(1)
   const cue=row.cues.find(q=>q.pad===pad)
+  const guide=gridPreview?{...row,bpm:gridPreview.bpm,anchor:gridPreview.anchor,phase:0,source:'Manual guide'}:row
   const total=Math.round(row.duration*1000),step=60000/row.bpm
   const review=row.state==="Review"
   const edit=data=>send("edit",{...data,index})
@@ -110,7 +126,7 @@ function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select}){
     </div>
     {review&&<div className="warning"><CircleAlert/> <strong>Review only</strong> <span>{row.warnings.join(" ")||"No reliable cue plan."} Edits stay on hold.</span><Button size="sm" variant="outline" onClick={()=>setGridDialog(true)}>Review grid</Button></div>}
     <div className="deck">
-      <Wave {...{row,total,ms:time.ms,select,seek,place,snap,setSnap,pad}}/>
+      <Wave {...{total,ms:time.ms,select,seek,place,snap,setSnap,pad}} row={guide} onGrid={()=>setGridDialog(true)}/>
       <div className="transport">
         <div className="clock">{stamp(time.ms)} <span>/ {stamp(total,false)}</span></div>
         <div className="buttons">
@@ -143,21 +159,22 @@ function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select}){
         <Button variant="outline" size="icon-sm" aria-label="Nudge forward one beat" disabled={!cue} onClick={()=>edit({pad,ms:cue.ms+step})}><ChevronRight/></Button>
       </div>
       <div className="spacer"/>
-      <Button variant="ghost" size="sm" disabled={!cue} onClick={()=>send("cue_preview",{pad})}><Headphones/>Preview cue</Button>
+      <Button variant="ghost" size="sm" disabled={!cue} onClick={()=>send("cue_preview",{pad,bars:previewBars})}><Headphones/>Preview cue</Button>
+      <Menu><Trigger asChild><Button variant="ghost" size="sm" aria-label="Preview length">{previewBars} bar{previewBars>1?'s':''} <ChevronDown/></Button></Trigger><Pop>{[1,2,4].map(n=><Item key={n} onSelect={()=>setPreviewBars(n)}>{n} bar{n>1?'s':''} each side</Item>)}</Pop></Menu>
       <Button variant="secondary" size="sm" onClick={()=>place(pad,time.ms)}><Plus/>Set here</Button>
       <Button variant="ghost" size="sm" disabled={!cue} onClick={()=>setDialog(cue)}><Pencil/>Name & color</Button>
       <Button variant="ghost" size="sm" disabled={!cue} onClick={()=>edit({pad,remove:true})}><Trash2/>Clear</Button>
     </div>
     <div className="foot"><span>{cue?.reason||row.builds?.find(b=>b.pad===pad)?.reason||"Seek to a position and choose Set here."}{cue?.score!=null?` · Evidence ${Math.round(cue.score*100)}/100`:""}</span><div className="spacer"/><CheckCheck/>Saved locally</div>
     {dialog&&<NameDialog cue={dialog} close={()=>setDialog(null)} edit={edit}/>}
-    {gridDialog&&<GridDialog row={row} index={index} close={()=>setGridDialog(false)}/>}
+    {gridDialog&&<GridDialog row={row} index={index} position={time.ms} onPreview={setGridPreview} close={()=>{setGridDialog(false);setGridPreview(null)}}/>}
   </section>
 }
 function Mix({pairs,items,time,clip,setClip}){
   const active=pairs[clip.index]
   return <section className="mix">
     <div><div className="flex items-center gap-3"><h1>Transitions</h1><Badge variant="secondary">{pairs.length} matches</Badge></div>
-    <p>Matches use detected phrases, tempo and key. Manual pad edits don’t change the preview.</p></div>
+    <p>Matches use detected phrases, tempo and key. Manual cue or grid edits don’t change the preview.</p></div>
     <div className="pairList">
       {!pairs.length&&<div className="emptyPage"><Headphones/><h2>No matches yet</h2><p>Add tracks with similar tempos and compatible keys.</p><Add/></div>}
       {pairs.map((pair,i)=>{
@@ -169,7 +186,7 @@ function Mix({pairs,items,time,clip,setClip}){
             if(clip.index===i)send("toggle")
             else{setClip({index:i,busy:true});send("preview",{index:i})}
           }}>{clip.index===i&&clip.busy?<LoaderCircle className="animate-spin"/>:clip.index===i&&time.playing?<Pause/>:<Headphones/>}{clip.index===i&&time.playing?"Pause":"Preview"}</Button>
-        </div><div className="pairInfo"><b>{pair.bars} bars</b> · {textBpm(a.bpm)} BPM · {pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}% · {pair.blend.energy} · {pair.scope}
+        </div><div className="pairInfo"><b>{pair.bars} bars</b> · {textBpm(a.detected_bpm)} BPM · {pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}% · {pair.blend.energy} · {pair.scope}
           <span className={flags.length?"warnIcon":"safe"}>{flags.length?"Check bar "+flags.join(", "):pair.blend.risk==="Low signal"?"No overlap detected":"Overlap unknown"}</span></div></article>
       })}
     </div>
@@ -186,7 +203,7 @@ function App(){
   const [items,setItems]=useState([]),[index,setIndex]=useState(0),[detail,setDetail]=useState(null)
   const [mode,setMode]=useState("editor"),[pad,setPad]=useState(1),[snap,setSnap]=useState(true)
   const [time,setTime]=useState({ms:0,duration:0,playing:false}),[scan,setScan]=useState({})
-  const [toast,setToast]=useState(""),[busy,setBusy]=useState(false),[help,setHelp]=useState(false)
+  const [toast,setToast]=useState(""),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[help,setHelp]=useState(false)
   const [pairs,setPairs]=useState([]),[clip,setClip]=useState({index:-1})
   const search=useRef(),timer=useRef()
   useEffect(()=>{
@@ -206,6 +223,7 @@ function App(){
       if(d.kind==="pairs"){setMode("mix");setPairs(d.pairs)}
       if(d.kind==="clip")setClip(d)
       if(d.kind==="export")setBusy(d.busy)
+      if(d.kind==="saving")setSaving(d.busy)
       if(d.kind==="scan")setScan(d)
       if(d.kind==="notice"){
         clearTimeout(timer.current);setToast(d.message)
@@ -245,6 +263,7 @@ function App(){
       if(e.ctrlKey&&e.key==="f"){e.preventDefault();search.current.focus();return}
       if(e.target.tagName==="INPUT")return
       if(e.ctrlKey&&e.key==="o"){e.preventDefault();send("files");return}
+      if(e.ctrlKey&&e.key==="s"){e.preventDefault();if(row&&mode==='editor'&&!saving&&row.state!=='Review'&&row.cues.length)send('save_one',{index});return}
       if(!row)return
       if(e.code==="Space"){e.preventDefault();if(!e.repeat)send("toggle")}
       if(mode==="editor"){
@@ -259,9 +278,10 @@ function App(){
     <header onPointerDown={dragWindow}><div className="logo"><div><Activity size={25} strokeWidth={2.8}/></div>Pulse<span>Studio</span></div>
       <Tabs value={mode} onValueChange={switchMode}><TabsList variant="line"><TabsTrigger value="editor"><AudioLines/>Cue editor</TabsTrigger><TabsTrigger disabled={!row} value="mix"><ArrowRightLeft/>Transitions</TabsTrigger></TabsList></Tabs>
       <div className="spacer"/><Add/>
-      <Menu><Trigger asChild><Button disabled={!row||busy}>{busy?<LoaderCircle className="animate-spin"/>:<Download/>}{busy?"Exporting":"Export copies"}<ChevronDown className="size-3.5"/></Button></Trigger>
-        <Pop align="end"><Item disabled={!row||row.state==="Review"||!row.cues.length} onSelect={()=>send("export",{all:false})}>Selected track</Item><Item onSelect={()=>send("export",{all:true})}>All eligible tracks</Item></Pop></Menu>
+      <Button title="Save cues to this MP3 after making a backup" disabled={!row||mode==='mix'||busy||saving||row.state==='Review'||!row.cues.length||row.saved_to_file} onClick={()=>send('save_one',{index})}>{saving?<LoaderCircle className="animate-spin"/>:<Download/>}{saving?'Saving…':row?.saved_to_file?'Cues saved':'Save cues'}</Button>
       <Menu><Trigger asChild><Button variant="ghost" size="icon" aria-label="More options"><Ellipsis/></Button></Trigger><Pop align="end">
+        <Item disabled={!row||busy||saving||row.state==='Review'||!row.cues.length} onSelect={()=>send('export',{all:false})}><Download/>Export selected copy</Item>
+        <Item disabled={!row||busy||saving} onSelect={()=>send('export',{all:true})}><Download/>Export eligible copies</Item><Line/>
         <Item onSelect={()=>send("audit")}><FileCheck2/>Check analyzed copies</Item>
         <Item disabled={mode==="mix"} onSelect={()=>send("load")}><ListMusic/>Load Serato check</Item>
         <Line/><Item onSelect={()=>send("session")}><FolderOpen/>Open session folder</Item>
@@ -280,7 +300,7 @@ function App(){
     {toast&&<button role="status" className="toast" onClick={()=>setToast("")}>{toast}<X size={15}/></button>}
     {showReport&&<ImportReportDialog items={report} scanning={!!scan.text} close={()=>setShowReport(false)}/>}
     <Dialog open={help} onOpenChange={setHelp}><DialogContent><DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Pulse Studio · Cue editor</DialogDescription></DialogHeader>
-      {Object.entries({"Space":"Play or pause","1 – 8":"Jump to a hot cue","Ctrl Z":"Undo cue edit","Ctrl O":"Add MP3 files","Ctrl F":"Search library","Scroll":"Zoom waveform","Right-click":"Edit a filled pad"}).map(([k,s])=><div className="flex justify-between text-sm" key={k}>{s}<kbd>{k}</kbd></div>)}
+      {Object.entries({"Space":"Play or pause","1 – 8":"Jump to a hot cue","Ctrl S":"Save cues to the MP3","Ctrl Z":"Undo cue edit","Ctrl O":"Add MP3 files","Ctrl F":"Search library","Scroll":"Zoom waveform","Right-click":"Edit a filled pad"}).map(([k,s])=><div className="flex justify-between text-sm" key={k}>{s}<kbd>{k}</kbd></div>)}
     </DialogContent></Dialog>
   </TooltipProvider>
 }

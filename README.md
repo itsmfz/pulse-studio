@@ -14,7 +14,7 @@
 
 ![Pulse cue editor with the first drop selected at 01:25.744 and seven active pads](docs/assets/editor.png)
 
-Pulse Studio is a Windows desktop app for DJs who play house, techno and other steady 4/4 music. Drop in a folder of MP3s, review the suggested hot cues on each waveform and listen to how two tracks fit together. Analysis runs locally. **Your original files stay untouched.**
+Pulse Studio is a Windows desktop app for DJs who play house, techno and other steady 4/4 music. Drop in a folder of MP3s, review the suggested hot cues on each waveform and listen to how two tracks fit together. Analysis runs locally. When you choose **Save cues**, Pulse backs up the MP3 before writing its cue metadata.
 
 ## Quick start
 
@@ -37,7 +37,7 @@ Choose **Add music** or drag a folder onto the library. Pulse scans subfolders i
 
 Create a crate in the library with the plus button. Use a track's options menu to add or remove it from a crate. Crates are local Pulse playlists, and do not alter or sync Serato crates. Rename or delete them from the crate list.
 
-The Review filter gathers tracks with warnings. You can place and move cues while reviewing, adjust the local beatgrid guide, and preview eight seconds around a cue. Those edits stay in the local review plan while warnings remain, and the track is skipped during export. Use a track's options menu to reanalyze it with the current detector. Tracks with existing edits are protected from reanalysis. Grid edits in Pulse do not change the grid in Serato.
+The Review filter gathers tracks with warnings. You can place and move cues while reviewing, adjust the local beatgrid guide, and preview one, two or four bars around a cue. Those edits stay in the local review plan while warnings remain, and the track is skipped during export. Use a track's options menu to reanalyze it with the current detector. Tracks with existing edits are protected from reanalysis. Grid edits in Pulse do not change the grid in Serato.
 
 After an import, **Import report** lists tracks that are ready, need review, were skipped or were stopped. Open a reviewed track directly or retry skipped and stopped files. The report is stored locally with the Pulse session and includes the original file paths. A new import replaces the previous report. If Pulse closes during an import, unfinished tracks appear as stopped when it next opens.
 
@@ -58,7 +58,7 @@ Each pad keeps the same job across tracks. In the screenshot above, Pulse found 
 | <kbd>3</kbd> | **BUILD 1** · First buildup | <kbd>7</kbd> | **DROP 2** · Groove returns |
 | <kbd>4</kbd> | **DROP 1** · First payoff | <kbd>8</kbd> | **OUT** · Start mixing out |
 
-Press <kbd>Space</kbd> to play or pause. Use <kbd>1</kbd> through <kbd>8</kbd> to jump to a cue. Scroll to zoom and drag a numbered flag to move it. Turn off **Snap to beat** for fine adjustments. To fill an empty pad, select it, seek and click **Set here**.
+Press <kbd>Space</kbd> to play or pause. Use <kbd>1</kbd> through <kbd>8</kbd> to jump to a cue. Scroll to zoom and drag a numbered flag to move it. Turn off **Snap to beat** for fine adjustments. To fill an empty pad, select it, seek and click **Set here**. Choose **Edit grid** to tap a tempo, position the guide at the playhead, nudge it by a beat and preview it on the waveform. Press **Preview cue** to audition the selected point. Choose one, two or four bars on each side.
 
 ## Transitions
 
@@ -72,11 +72,13 @@ Choose **Preview** to hear the crossfade. Pulse considers 8, 16 and 32-bar phras
 
 ## Export to Serato
 
-1. Choose **Export copies** for the selected track or all eligible tracks. Pulse creates a folder with tagged MP3s and a matching `plan.json`.
-2. Load the copies in Serato DJ Pro and analyze them. Check the beatgrid and audition the cues.
-3. For a timing report, choose **⋯ → Check analyzed copies** in Pulse and select the folder containing both the copies and the plan.
+1. Select a track, check the waveform and audition its cues.
+2. Choose **Save cues** or press <kbd>Ctrl</kbd> + <kbd>S</kbd>. Pulse makes a verified backup in the track's `Pulse Backups` folder before writing cues into the original MP3.
+3. Load the song in Serato DJ Pro and check the beatgrid and cue placement. If Serato has the file open and blocks the save, close the track and try again.
 
-**Tracks on hold** include files with existing Serato markers, unsupported tags or unstable cue timing. Pulse leaves them out of the export. It never writes a beatgrid. Keep the plan with the copies if you want to check them later.
+Tracks on hold are not saved. Existing Serato markers are protected unless they exactly match a marker block that this Pulse session previously wrote. This protects existing cues and unsupported markers. A manually adjusted grid is a local guide. Pulse does not write it into Serato.
+
+To export copies instead, use **More options → Export selected copy** or **Export eligible copies**. For a timing report after Serato analyzes exported copies, use **More options → Check analyzed copies** with their `plan.json`.
 
 ## Under the hood
 
@@ -85,7 +87,7 @@ Choose **Preview** to hear the crossfade. Pulse considers 8, 16 and 32-bar phras
 | [Beat and section analysis](Pulse/engine.py) | FFmpeg decodes mono audio at 16 kHz. NumPy tracks spectral changes every 8 ms and scores beat-aligned changes in energy. |
 | [Phrase matching](Pulse/phrases.py) | Measured section boundaries define possible launch and exit windows. [Key estimates](Pulse/harmony.py) and [overlap checks](Pulse/blend.py) narrow the pairs. |
 | [Timing check](Pulse/engine.py) | A second pass shifts the analysis origin by 184 ms. Missing or displaced pads beyond a 24 ms tolerance normally put the track on hold. |
-| [MP3 export](Pulse/tags.py) | Pulse checks the source hash, writes a Serato Markers2 frame to a new copy and verifies the cue data, existing frames and audio bytes. |
+| [MP3 save](Pulse/tags.py) | Pulse verifies a backup and source hash, writes a Serato Markers2 frame to a temporary file, checks preserved frames and audio, then replaces the original. |
 
 <details>
 <summary><strong>Batch analysis from PowerShell</strong></summary>

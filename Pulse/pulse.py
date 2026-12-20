@@ -33,7 +33,9 @@ def main():
         batch=[args.source.resolve()]
     elif args.source and args.source.is_dir():
         batch=sorted(p.resolve() for p in args.source.glob('**/*' if args.recursive else '*')
-                     if p.is_file() and p.suffix.lower()=='.mp3' and not p.name.startswith('Pulse - '))
+                     if p.is_file() and p.suffix.lower()=='.mp3' and not p.name.startswith('Pulse - ')
+                     and not any(part.casefold()=='pulse backups' or part.casefold().startswith('.pulse-save-')
+                                 for part in p.relative_to(args.source).parts[:-1]))
     else:ap.error('Select a file or folder')
     if not batch:ap.error('No MP3s found')
     args.out.mkdir(parents=True,exist_ok=True)

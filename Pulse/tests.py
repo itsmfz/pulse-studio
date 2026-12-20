@@ -442,6 +442,88 @@ class Serato08Tests(unittest.TestCase):
             q['ms']=32123
             with self.assertRaises(ValueError):sc.read_copy(copy,plan)
 
+class SingleSaveTests(unittest.TestCase):
+    def test_folder_scan_skips_generated_backups_but_allows_explicit_choice(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root)
+            song=root/'song.mp3';song.write_bytes(b'a')
+            backup=root/'Pulse Backups';backup.mkdir()
+            copied=backup/'saved.mp3';copied.write_bytes(b'b')
+            temp=root/'.pulse-save-example';temp.mkdir()
+            (temp/'unfinished.mp3').write_bytes(b'c')
+            self.assertEqual(list(model.music_files(root)),[song])
+            self.assertEqual(list(model.music_files(backup)),[copied])
+            self.assertEqual(list(model.music_files(copied)),[copied])
+
+    def make_row(self,path):
+        import studio_model as model
+        data=path.read_bytes()
+        cue=dict(name='IN',pad=1,ms=100,color='cc0000')
+        return dict(path=str(path),sha256=hashlib.sha256(data).hexdigest(),signature=model.signature(path),
+                    cues=[cue],base=[cue.copy()],warnings=[],duration=60,bpm=120,anchor_ms=0)
+
+    def test_original_save_backup_and_owned_marker_update(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            source=Path(root)/'song.mp3'
+            beatgrid=tags.frame(3,b'GEOB',b'\0application/octet-stream\0\0Serato BeatGrid\0'+bytes([1,0])+struct.pack('>Iff',1,.1,120))
+            original=b'ID3'+bytes([3,0,0])+tags.sync(len(beatgrid))+beatgrid+b'\xff\xfb'+bytes(128)
+            source.write_bytes(original)
+            row=self.make_row(source)
+            result=model.save_original(row)
+            self.assertEqual(Path(result['backup']).read_bytes(),original)
+            _,frames,audio=tags.parse(source.read_bytes())
+            self.assertEqual(audio,b'\xff\xfb'+bytes(128))
+            self.assertIn(beatgrid,frames)
+            self.assertEqual(tags.read_new_cues(tags.objects(frames)['Serato Markers2'])[0][1],100)
+            first=source.read_bytes()
+            row.update(sha256=result['sha256'],signature=result['signature'],written_cues=[c.copy() for c in row['cues']])
+            row['cues'][0]['ms']=500
+            result=model.save_original(row)
+            self.assertEqual(Path(result['backup']).read_bytes(),first)
+            _,frames,audio=tags.parse(source.read_bytes())
+            self.assertEqual(tags.read_new_cues(tags.objects(frames)['Serato Markers2'])[0][1],500)
+            self.assertEqual(audio,b'\xff\xfb'+bytes(128))
+            self.assertIn(beatgrid,frames)
+
+    def test_foreign_markers_and_replacement_failure_preserve_original(self):
+        import studio_model as model
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root:
+            source=Path(root)/'song.mp3'
+            source.write_bytes(b'\xff\xfb'+bytes(128))
+            row=self.make_row(source)
+            with patch('studio_model.os.replace',side_effect=PermissionError('file in use')):
+                with self.assertRaises(PermissionError):model.save_original(row)
+            self.assertEqual(source.read_bytes(),b'\xff\xfb'+bytes(128))
+            saved=model.save_original(row)
+            foreign=self.make_row(source)
+            before=source.read_bytes()
+            with self.assertRaisesRegex(ValueError,'Existing markers protected'):
+                model.save_original(foreign)
+            self.assertEqual(source.read_bytes(),before)
+            self.assertTrue(Path(saved['backup']).exists())
+
+    def test_changed_file_is_never_replaced(self):
+        import studio_model as model
+        with tempfile.TemporaryDirectory() as root:
+            source=Path(root)/'song.mp3'
+            source.write_bytes(b'\xff\xfb'+bytes(128))
+            row=self.make_row(source)
+            source.write_bytes(b'new bytes')
+            with self.assertRaisesRegex(ValueError,'Source changed'):
+                model.save_original(row)
+            self.assertEqual(source.read_bytes(),b'new bytes')
+
+    def test_manual_guide_does_not_change_analysis(self):
+        import studio_model as model
+        row=dict(bpm=120,anchor_ms=100,duration=90,cues=[],base=[],warnings=[])
+        model.set_guide(row,128,500)
+        self.assertEqual(model.guide(row),(128,500))
+        self.assertEqual((row['bpm'],row['anchor_ms']),(120,100))
+        with self.assertRaises(ValueError):model.set_guide(row,0,0)
+
 class ImportReportTests(unittest.TestCase):
     def test_decoder_error_includes_useful_reason(self):
         import subprocess

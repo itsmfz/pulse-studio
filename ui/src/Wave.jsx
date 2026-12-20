@@ -78,7 +78,7 @@ function Paint({data,lo,span,total,mini=false,grid}){
   },[data,lo,span,total,mini,grid])
   return <canvas ref={el}/>
 }
-export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad}){
+export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad,onGrid}){
   const [zoom,setZoom]=useState(1), [origin,setOrigin]=useState(0)
   const [drag,setDrag]=useState(null)
   const data=useMemo(()=>Uint8Array.from(atob(row.wave),c=>c.charCodeAt(0)),[row.wave])
@@ -105,7 +105,8 @@ export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad}){
   return <>
     <div className="waveTools">
       <span className="groupLabel">Waveform</span>
-      <span className="source">{row.source.startsWith("Serato")?"Serato grid":"Audio analysis"}</span>
+      <span className="source">{row.source.startsWith("Serato")?"Serato grid":row.source==='Manual guide'?"Manual guide":"Audio analysis"}</span>
+      <Button size="xs" variant="ghost" onClick={onGrid}>Edit grid</Button>
       <div className="spacer"/>
       <label className="snap"><Switch checked={snap&&row.anchor!=null} onCheckedChange={setSnap} disabled={row.anchor==null} aria-label="Snap to beat"/>Snap to beat</label>
       <i className="vline"/>
