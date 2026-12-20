@@ -60,6 +60,18 @@ class PhraseTests(unittest.TestCase):
             b['phrases']['entries']=[{**entry,**invalid}]
             self.assertFalse(engine.phrases.matches([a,b]))
 
+    def test_multiple_ranked_matches_keep_distinct_incoming_tracks(self):
+        out=dict(bars=16,ms=128000,end_ms=160000,support='both edges')
+        entry=dict(beat=0,ms=0,end_ms=32000,bars=16,target='DROP 1',support='both edges')
+        a=dict(bpm=120,sha256='a',cues=[],phrases=dict(exit=out,entries=[]))
+        def incoming(identity,bpm):
+            return dict(bpm=bpm,sha256=identity,cues=[dict(beat=0,pad=1)],
+                        phrases=dict(entries=[entry,entry.copy()]))
+        rows=[a,incoming('b',120),incoming('c',121),incoming('d',122)]
+        self.assertEqual([p['in_index'] for p in engine.phrases.matches(rows)],[1])
+        self.assertEqual([p['in_index'] for p in engine.phrases.matches(rows,limit_per_track=3)],[1,2,3])
+        with self.assertRaises(ValueError):engine.phrases.matches(rows,limit_per_track=0)
+
 class TempoSearchTests(unittest.TestCase):
     def test_fast_search_runs_when_house_search_cannot_lock(self):
         from unittest.mock import patch
@@ -703,6 +715,22 @@ class SessionRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'protected'):loaded.save(row)
             self.assertEqual(model.Session(root/'session').key(row).read_bytes(),session.key(row).read_bytes())
             self.assertIn(session.key(row).name,json.loads(loaded.index.read_text(encoding='utf8'))['tracks'])
+
+class ReadOnlyTransitionTests(unittest.TestCase):
+    def test_marker_only_warning_can_be_used_for_read_only_matches(self):
+        import studio_model as model
+        from unittest.mock import patch
+        base=[dict(pad=1,beat=0,ms=0)]
+        protected=dict(base=base,cues=base,phrases={'exit':{}},warnings=[
+            'Existing Serato markers are protected; saving cues is unavailable for this track.'])
+        unsafe=dict(protected,warnings=['Serato grid and audio disagree. Check downbeat in Serato.'])
+        old=dict(protected,warnings=['Existing markers protected. No copy exported.'])
+        with patch.object(model.listening,'guided_pairs',side_effect=lambda rows:rows):
+            got=model.matches([protected,unsafe,old])
+        self.assertEqual(got[0]['cues'],base)
+        self.assertEqual(got[1],{})
+        self.assertEqual(got[2]['cues'],base)
+        self.assertEqual(model.state(protected),'Review')
 
 class CrateTests(unittest.TestCase):
     def test_crates_persist_membership_and_preserve_tracks(self):

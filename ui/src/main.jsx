@@ -173,14 +173,18 @@ function Editor({row,index,time,pad,setPad,snap,setSnap,seek,select,onNext,nextI
     {gridDialog&&<GridDialog row={row} index={index} position={time.ms} onPreview={setGridPreview} close={()=>{setGridDialog(false);setGridPreview(null)}}/>}
   </section>
 }
-function Mix({pairs,items,time,clip,setClip}){
+function Mix({pairs,items,index,time,clip,setClip}){
+  const [fromCurrent,setFromCurrent]=useState(false)
   const active=pairs[clip.index]
+  const visible=pairs.map((pair,i)=>({pair,i})).filter(({pair})=>!fromCurrent||pair.out_index===index)
   return <section className="mix">
     <div><div className="flex items-center gap-3"><h1>Transitions</h1><Badge variant="secondary">{pairs.length} matches</Badge></div>
-    <p>Matches use detected phrases, tempo and key. Manual cue or grid edits don’t change the preview.</p></div>
+    <p>Matches use detected phrases, tempo and key. Manual cue or grid edits don't change the preview.</p>
+    <Button variant={fromCurrent?'secondary':'outline'} size="sm" onClick={()=>setFromCurrent(!fromCurrent)} aria-pressed={fromCurrent}>{fromCurrent?'Showing selected track':'Show transitions from selected track'}</Button></div>
     <div className="pairList">
       {!pairs.length&&<div className="emptyPage"><Headphones/><h2>No matches yet</h2><p>Add tracks with similar tempos and compatible keys.</p><Add/></div>}
-      {pairs.map((pair,i)=>{
+      {!!pairs.length&&!visible.length&&<div className="emptyPage"><Headphones/><h2>No matches for this track</h2><p>Try another track or show all transitions.</p><Button variant="outline" onClick={()=>setFromCurrent(false)}>Show all transitions</Button></div>}
+      {visible.map(({pair,i})=>{
         const a=items[pair.out_index],b=items[pair.in_index],flags=pair.blend.overlap_bars
         if(!a||!b)return null
         return <article key={i} className={clip.index===i?"current":""}><div className="pairHead">
@@ -190,9 +194,9 @@ function Mix({pairs,items,time,clip,setClip}){
             else{setClip({index:i,busy:true});send("preview",{index:i})}
           }}>{clip.index===i&&clip.busy?<LoaderCircle className="animate-spin"/>:clip.index===i&&time.playing?<Pause/>:<Headphones/>}{clip.index===i&&time.playing?"Pause":"Preview"}</Button>
         </div><div className="pairInfo"><b>{pair.bars} bars</b> · {textBpm(a.detected_bpm)} BPM · {pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}% · {pair.blend.energy} · {pair.scope}
-          <span className={flags.length?"warnIcon":"safe"}>{flags.length?"Check bar "+flags.join(", "):pair.blend.risk==="Low signal"?"No overlap detected":"Overlap unknown"}</span></div>
+          <span className={flags.length||pair.blend.risk!=="Low signal"?"warnIcon":"safe"}>{flags.length?"Check vocal-like overlap at bar "+flags.join(", "):pair.blend.risk==="Low signal"?"No vocal-like overlap detected":"Vocal overlap unknown"}</span></div>
           <details className="mixGuide" open={clip.index===i||undefined}><summary>How to mix this pair</summary>
-            <ol><li>Play <strong>{a.title}</strong> on deck A. Set deck B to <strong>{b.title}</strong> at {stamp(pair.launch_ms)} and match its tempo to {textBpm(a.detected_bpm)} BPM ({pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}%).</li>
+            <ol><li>Play <strong>{a.title}</strong> on deck A. Set deck B to <strong>{b.title}</strong> at {stamp(pair.launch_ms)} and match its tempo to {textBpm(a.detected_bpm)} BPM ({pair.tempo_change>=0?"+":""}{pair.tempo_change.toFixed(2)}%). Turn on key lock on B to approximate the demo's pitch-preserving tempo change.</li>
             <li>At <strong>{stamp(pair.start_ms)}</strong> on A, start B on the same downbeat. Bring B in gradually over {pair.bars} bars while fading A out.</li>
             <li>Complete the handoff near <strong>{stamp(pair.end_ms)}</strong> on A, when B reaches approximately <strong>{stamp(pair.drop_ms)}</strong>.</li></ol>
             <p>The demo is a locally rendered volume crossfade, with up to two bars before launch and four bars after the handoff. It does not simulate EQ or controller moves. Check beatgrids, levels and phrasing by ear.</p>
@@ -307,7 +311,7 @@ function App(){
     </header>
     <main><LibraryPane {...{items,index,search,scan,crates,report}} onReport={()=>setShowReport(true)} pick={i=>{if(i!==index||mode==="mix"){setPad(1);send("select",{index:i})}}}/>
       {!row?<section className="emptyPage"><div className="vinyl"><Disc3/></div><h1>{scan.text||"Bring in your first track"}</h1><p>Drop MP3s or a folder here to find hot cues and preview transitions.</p><Add/></section>:
-         mode==="mix"?<Mix {...{pairs,items,time,clip,setClip}}/>:<Editor key={index} {...{row,index,time,pad,setPad,snap,setSnap,seek,select,nextIndex}} onNext={()=>{setPad(1);send("select",{index:nextIndex})}}/>}
+         mode==="mix"?<Mix {...{pairs,items,index,time,clip,setClip}}/>:<Editor key={index} {...{row,index,time,pad,setPad,snap,setSnap,seek,select,nextIndex}} onNext={()=>{setPad(1);send("select",{index:nextIndex})}}/>}
     </main>
     {toast&&<button role="status" className="toast" onClick={()=>setToast("")}>{toast}<X size={15}/></button>}
     {showReport&&<ImportReportDialog items={report} scanning={!!scan.text} close={()=>setShowReport(false)}/>}

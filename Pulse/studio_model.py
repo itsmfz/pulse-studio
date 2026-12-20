@@ -182,7 +182,14 @@ def export(rows,root):
 
 def matches(rows):
     # Analyze using the detected structure, never imply that manual edits re-segment audio.
-    return listening.guided_pairs([dict(r,cues=r['base']) if state(r)!='Review' else {} for r in rows])
+    # Existing markers block writing, but do not invalidate otherwise sound,
+    # read-only audio analysis. All other warnings still block transitions.
+    marker_warnings={'Existing markers protected. No copy exported.',
+                     'Existing Serato markers are protected; saving cues is unavailable for this track.'}
+    def eligible(r):
+        return bool(r.get('base') and r.get('phrases') and
+                    all(w in marker_warnings for w in r.get('warnings',[])))
+    return listening.guided_pairs([dict(r,cues=r['base']) if eligible(r) else {} for r in rows])
 
 def preview(rows,pair,root):
     for k in ('out_index','in_index'):

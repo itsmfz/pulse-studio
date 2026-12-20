@@ -90,8 +90,8 @@ def export_pairs(path,rows,pairs):
         output.append(v)
     path.write_text(json.dumps(output,indent=2),encoding='utf8')
 
-def guided_pairs(rows):
-    pairs=matches(rows,screen=True)
+def guided_pairs(rows,limit_per_track=3):
+    pairs=matches(rows,screen=True,limit_per_track=limit_per_track)
     def ordering(p):
         risk,energy=blend.priority(p['blend'])
         return (risk,p['scope']!='Both sections agree',energy,p['support']!='both edges',
@@ -201,7 +201,7 @@ article{background:white;padding:18px 21px;border:1px solid #d4dfe5;border-radiu
 <p>Energy compares bass, mids and treble against each track's own strong beats. A change of 12 points or more counts as a lift or dip. These scores describe the source tracks, before mixing, EQ or gain adjustments.</p>
 <p>Pulse checks pitch twice, compares 12-second sections and holds uncertain keys for review. The <a href="https://mixedinkey.com/book/how-to-use-harmonic-mixing/interview-with-mark-davis/">Camelot wheel</a> uses A for minor and B for major. Pulse tries the same code, the same number with the other letter, or neighboring numbers with the same letter, including 12 and 1. It skips pairs with conflicting section estimates. Both sections agree means each section supports its own track key. Track keys only means one or both local estimates are uncertain.</p>
 <p>Section agreement measures how often tonal sections voted for the leading key. A track can change key even when most sections agree. The estimates are unverified. Pulse leaves key tags and beatgrids untouched.</p>
-<p>{mapped} tracks have timing maps and {exits} have a possible exit. The lists allow one suggestion per outgoing track and require equal phrase lengths.</p>
+<p>{mapped} tracks have timing maps and {exits} have a possible exit. The screened list offers up to three different incoming tracks per outgoing track and requires equal phrase lengths.</p>
 <p><b>Both edges</b> means both ends match detected changes or the audible track edges. <b>Rhythm ending</b> starts on a measured change and ends where the pulse stops. <b>Inferred start</b> follows a repeating eight-bar pattern. <b>Count only</b> is a countdown without a confirmed change at both ends.</p>
 <p>Windows may overlap or span several sections. A suggested blend can differ from pad 8. Pulse keeps these suggestions separate from the MP3 tags. Timing matches assume steady 4/4 and a tempo change of at most 3%.</p>
 <h2 id="tracks">Keys and track maps</h2><p>Search for a title, Camelot code or “review”. Expand a title for key evidence, drop countdowns and section times. The strip shows estimated section lengths in bars. Hover for start times.</p>

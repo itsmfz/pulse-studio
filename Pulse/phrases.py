@@ -119,8 +119,10 @@ def analyze(x,o,t,a,rhythm,cues):
     exit_window=max(options,key=lambda pair:pair[0])[1] if options else None
     return dict(sections=sections,windows=windows,entries=entries,exit=exit_window)
 
-def matches(results, harmonic=False, *, screen=False):
-    """One timing exercise per outgoing song. Assumes 4/4 and equal playback BPM."""
+def matches(results, harmonic=False, *, screen=False, limit_per_track=1):
+    """Rank distinct incoming tracks for each outgoing song at equal playback BPM."""
+    if isinstance(limit_per_track,bool) or not isinstance(limit_per_track,int) or limit_per_track<1:
+        raise ValueError('limit_per_track must be a positive integer')
     if screen:harmonic=True
     pairs=[]
     for ai,a in enumerate(results):
@@ -151,5 +153,10 @@ def matches(results, harmonic=False, *, screen=False):
                 candidates.append((score,bi,dict(out_index=ai,in_index=bi,bars=w['bars'],
                     start_ms=out['ms'],end_ms=out['end_ms'],launch_ms=w['ms'],drop_ms=w['end_ms'],
                     pad=pad,tempo_change=round(pct,3),support=out['support'],**keys)))
-        if candidates:pairs.append(min(candidates,key=lambda v:v[:2])[2])
+        chosen=set()
+        for _,bi,pair in sorted(candidates,key=lambda v:v[:2]):
+            if bi in chosen:continue
+            pairs.append(pair)
+            chosen.add(bi)
+            if len(chosen)>=limit_per_track:break
     return pairs

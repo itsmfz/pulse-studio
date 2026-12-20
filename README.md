@@ -72,6 +72,8 @@ In the first match, start *Signal Bloom*’s exit at **04:17.174** and bring in 
 
 Choose **Preview** to hear a locally rendered crossfade and open **How to mix this pair** for deck positions, tempo and the start and end of the handoff. The demo shows its current stage as it plays; it models volume fades, not EQ or controller movements. Pulse considers 8, 16 and 32-bar phrases, screens for compatible keys and limits tempo changes to 3%. Orange warnings point to possible vocal clashes. Listen through the overlap, especially where lead synths might sound like vocals to the detector.
 
+The transition view shows up to three ranked incoming songs per outgoing song and can filter to the currently selected outgoing track. Existing Serato markers alone do not block read-only transition previews when the rest of the analysis is usable; those markers still block cue saving. A grid or timing warning still excludes the track from recommendations.
+
 > Previews use the detected phrase boundaries. Editing a hot cue changes the export but does not recalculate the transition.
 
 ## Export to Serato
