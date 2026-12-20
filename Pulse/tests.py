@@ -589,6 +589,29 @@ class ImportReportTests(unittest.TestCase):
             self.assertEqual(loaded.items[0]['reason'],'Check beatgrid')
             self.assertEqual(loaded.retry_paths([1]),[b])
 
+class BenchmarkTests(unittest.TestCase):
+    def test_reviewed_pads_absence_misplacement_and_held_tracks(self):
+        import benchmark
+        refs=[{'file':'a.mp3','pads':{'3':None,'4':10000,'6':20000,'7':30000}},
+              {'file':'b.mp3','pads':{'4':2000}}, {'file':'missing.mp3','pads':{'1':0}}]
+        plan=[{'file':'a.mp3','warnings':[],'cues':[{'pad':4,'ms':10100},{'pad':6,'ms':21000}]},
+              {'file':'b.mp3','warnings':['Review grid'],'cues':[]}]
+        result=benchmark.evaluate(refs,plan,250)
+        self.assertEqual(result['counts'],dict(matched=1,correctly_empty=1,extra=0,missed=1,misplaced=1,held=1))
+        self.assertEqual(result['by_pad']['6']['misplaced'],1)
+        self.assertEqual(result['missing_from_plan'],['missing.mp3'])
+        self.assertEqual(result['precision'],.5)
+        self.assertAlmostEqual(result['recall'],1/3)
+
+    def test_extra_cues_and_invalid_references(self):
+        import benchmark
+        ref=[{'file':'a.mp3','pads':{'6':None}}]
+        plan=[{'file':'a.mp3','warnings':[],'cues':[{'pad':6,'ms':500}]}]
+        self.assertEqual(benchmark.evaluate(ref,plan)['counts']['extra'],1)
+        with self.assertRaises(ValueError):benchmark.evaluate(ref,plan+plan)
+        with self.assertRaises(ValueError):benchmark.evaluate([{'file':'a.mp3','pads':{'6':True}}],plan)
+        with self.assertRaises(ValueError):benchmark.evaluate(ref,plan,float('nan'))
+
 class SessionRecoveryTests(unittest.TestCase):
     def test_unavailable_track_survives_saving_another_and_reappears(self):
         import studio_model as model
