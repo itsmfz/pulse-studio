@@ -442,6 +442,64 @@ class Serato08Tests(unittest.TestCase):
             q['ms']=32123
             with self.assertRaises(ValueError):sc.read_copy(copy,plan)
 
+class ImportReportTests(unittest.TestCase):
+    def test_decoder_error_includes_useful_reason(self):
+        import subprocess
+        from unittest.mock import patch
+        failure=subprocess.CalledProcessError(1,['ffmpeg'],stderr=b'Invalid data found when processing input\n')
+        with patch('engine.subprocess.check_output',side_effect=failure):
+            with self.assertRaisesRegex(ValueError,'could not decode.*Invalid data'):
+                engine.audio(Path('invalid.mp3'))
+
+    def test_corrupt_report_does_not_block_startup_and_is_backed_up(self):
+        import import_report
+        with tempfile.TemporaryDirectory() as root:
+            file=Path(root)/'import-report.json'
+            file.write_text('{broken',encoding='utf8')
+            report=import_report.ImportReport(root)
+            self.assertIsNotNone(report.load_error)
+            report.start([Path(root)/'song.mp3'])
+            backup=list(Path(root).glob('import-report-recovery-*.json'))
+            self.assertEqual(len(backup),1)
+            self.assertEqual(backup[0].read_text(encoding='utf8'),'{broken')
+            self.assertEqual(import_report.ImportReport(root).items[0]['status'],'cancelled')
+
+    def test_report_survives_restart_and_retries_only_skipped_tracks(self):
+        import import_report
+        with tempfile.TemporaryDirectory() as root:
+            first,second,third=[Path(root)/name for name in ('good.mp3','bad.mp3','wait.mp3')]
+            report=import_report.ImportReport(root)
+            report.start([first,second,third])
+            report.set_status(first,'analyzing')
+            report.set_status(first,'ready')
+            report.set_status(second,'analyzing')
+            report.set_status(second,'failed','Unsupported format')
+            loaded=import_report.ImportReport(root)
+            self.assertEqual([x['status'] for x in loaded.items],['ready','failed','cancelled'])
+            self.assertEqual(loaded.retry_paths([1,2]),[second,third])
+            with self.assertRaises(ValueError):loaded.retry_paths([0])
+            with self.assertRaises(ValueError):loaded.retry_paths([-1])
+            with self.assertRaises(ValueError):loaded.retry_paths([1,1])
+            loaded.requeue([1])
+            loaded.set_status(second,'analyzing')
+            loaded.set_status(second,'ready')
+            after=import_report.ImportReport(root)
+            self.assertEqual([x['status'] for x in after.items],['ready','ready','cancelled'])
+            self.assertEqual(after.items[2]['reason'],'Import interrupted before completion')
+
+    def test_review_and_cancelled_reasons_are_kept(self):
+        import import_report
+        with tempfile.TemporaryDirectory() as root:
+            a,b=Path(root)/'a.mp3',Path(root)/'b.mp3'
+            report=import_report.ImportReport(root)
+            report.start([a])
+            report.append([b])
+            report.set_status(a,'review','Check beatgrid')
+            report.set_status(b,'cancelled','Stopped before analysis')
+            loaded=import_report.ImportReport(root)
+            self.assertEqual(loaded.items[0]['reason'],'Check beatgrid')
+            self.assertEqual(loaded.retry_paths([1]),[b])
+
 class CrateTests(unittest.TestCase):
     def test_crates_persist_membership_and_preserve_tracks(self):
         import studio_model as model

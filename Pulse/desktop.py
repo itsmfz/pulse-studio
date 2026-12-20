@@ -18,6 +18,7 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 import serato_check
+import import_report
 import studio_model as model
 from controls import art, icon_pix
 from studio import Task
@@ -45,6 +46,7 @@ class Bridge(QObject):
         self.window = window
         self.session = session
         self.crates = model.Crates(session)
+        self.report = import_report.ImportReport(session.root)
         self.rows = session.rows
         self.index = 0
         self.history = []
@@ -106,6 +108,23 @@ class Bridge(QObject):
                               state=model.state(row),warnings=row.get('warnings',[])))
         self.send("library", items=items)
         self.send("crates", crates=self.crates.items)
+
+    def report_update(self):
+        # Paths remain local to the user's machine and are never sent online.
+        self.send("import_report", items=self.report.items)
+
+    def report_status(self, path, status, reason=''):
+        try:
+            self.report.set_status(path, status, reason)
+        except OSError as exc:
+            logging.exception('Could not save import report')
+            self.notice('Could not save import report: ' + str(exc))
+        self.report_update()
+
+    def cancel_pending(self):
+        pending, self.queue = self.queue, []
+        for path in pending:
+            self.report_status(path, 'cancelled', 'Stopped before analysis')
 
     def track(self, full=False):
         if not self.rows:
@@ -182,7 +201,7 @@ class Bridge(QObject):
         job.finished.connect(job.deleteLater)
         job.start()
 
-    def enqueue(self, paths):
+    def enqueue(self, paths, existing_report=False):
         known = {Path(row["path"]) for row in self.rows} | set(self.queue) | {self.active}
         before = len(self.queue)
         for path in map(Path, paths):
@@ -196,6 +215,22 @@ class Bridge(QObject):
         if len(self.queue) == before:
             self.notice("No new MP3 files found. Existing tracks are skipped.")
             return
+        added = self.queue[before:]
+        previous_items = copy.deepcopy(self.report.items)
+        try:
+            if existing_report:
+                pass
+            elif self.active:
+                self.report.append(added)
+            else:
+                self.report.start(added)
+        except OSError as exc:
+            logging.exception('Could not save import report')
+            self.queue = self.queue[:before]
+            self.report.items = previous_items
+            self.notice('Could not save import report: ' + str(exc))
+            return
+        self.report_update()
         self.batch += len(self.queue) - before
         if not self.active:
             self.next_file()
@@ -214,10 +249,12 @@ class Bridge(QObject):
                 self.matches()
             return
         path = self.active = self.queue.pop(0)
+        self.report_status(path, 'analyzing')
         self.send("scan", text=f"Analyzing {self.batch-len(self.queue)} of {self.batch}", file=path.name)
 
         def failed(message):
             self.failures.append(f"{path.name} · {message}")
+            self.report_status(path, 'failed', message)
             self.next_file()
 
         def done(row):
@@ -228,6 +265,8 @@ class Bridge(QObject):
                 self.rows.pop()
                 failed(str(exc))
                 return
+            self.report_status(path, 'review' if model.state(row) == 'Review' else 'ready',
+                               ' '.join(row.get('warnings', [])))
             self.library()
             if len(self.rows) == 1:
                 self.select(0)
@@ -365,6 +404,9 @@ class Bridge(QObject):
             op = d["op"]
             if op == "init":
                 self.library()
+                self.report_update()
+                if self.report.load_error:
+                    self.notice('The previous import report could not be read. It will be backed up when you start a new import.')
                 if self.rows:
                     self.select(self.index)
                 else:
@@ -390,8 +432,27 @@ class Bridge(QObject):
                 if folder:
                     self.enqueue([folder])
             elif op == "stop":
-                self.queue.clear()
+                self.cancel_pending()
                 self.send("scan", text="Finishing current track")
+            elif op == "report_retry":
+                if self.active or self.jobs:
+                    raise ValueError('Wait for the current work to finish before retrying.')
+                paths=self.report.retry_paths(d['indices'])
+                missing=[p for p in paths if not p.is_file()]
+                if missing:
+                    raise ValueError(f'{len(missing)} selected file(s) are no longer available. Check their original folders.')
+                known={Path(r['path']) for r in self.rows}
+                if any(p in known for p in paths):
+                    raise ValueError('A selected track is already in the library.')
+                self.report.requeue(d['indices'])
+                self.enqueue(paths, existing_report=True)
+            elif op == "report_open":
+                i=int(d['index'])
+                if not 0<=i<len(self.report.items):raise ValueError('Invalid report item')
+                path=self.report.items[i]['path']
+                index=next((n for n,r in enumerate(self.rows) if r['path']==path),None)
+                if index is None:raise ValueError('That track is no longer in the library.')
+                self.select(index)
             elif op == "session":
                 self.open_folder(self.session.root)
             elif op == "volume":
@@ -542,7 +603,7 @@ class Desktop(QWidget):
             if self.should_close:
                 return
             self.should_close = True
-            self.bridge.queue.clear()
+            self.bridge.cancel_pending()
             self.finish_when_idle()
             return
         if self.should_close:

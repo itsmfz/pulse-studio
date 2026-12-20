@@ -27,7 +27,7 @@ function Add(){
 function Icon({title,children,...props}){
   return <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={title} {...props}>{children}</Button></TooltipTrigger><TooltipContent>{title}</TooltipContent></Tooltip>
 }
-function LibraryPane({items,index,pick,search,scan,crates}){
+function LibraryPane({items,index,pick,search,scan,crates,report,onReport}){
   const [query,setQuery]=useState(""),[filter,setFilter]=useState("All")
   const [crate,setCrate]=useState(""),[creating,setCreating]=useState(false),[renaming,setRenaming]=useState(null),[name,setName]=useState(""),[deleting,setDeleting]=useState(null)
   const selected=crates.find(c=>c.id===crate)
@@ -37,6 +37,7 @@ function LibraryPane({items,index,pick,search,scan,crates}){
       <div className="search"><Search/><Input ref={search} aria-label="Search library" placeholder="Search tracks or artists" value={query} onChange={e=>setQuery(e.target.value)}/>
         {query?<button onClick={()=>setQuery("")}><X/></button>:<kbd>Ctrl F</kbd>}</div>
       <Tabs value={filter} onValueChange={setFilter}><TabsList>{["All","Edited","Review"].map(f=><TabsTrigger key={f} value={f}>{f}{f==="Review"&&items.some(r=>r.state===f)&&<b className="amberDot"/>}</TabsTrigger>)}</TabsList></Tabs>
+      {report.length>0&&<button className="reportLink" onClick={onReport}><FileCheck2 size={15}/>Import report <span>{report.filter(r=>r.status==='failed'||r.status==='review'||r.status==='cancelled').length} need attention</span></button>}
       <div className="crateHeading"><span>CRATES</span><Button size="icon-xs" variant="ghost" aria-label="Create crate" onClick={()=>setCreating(true)}><Plus/></Button></div>
       <div className="crateList"><button className={!selected?"crateActive":""} onClick={()=>setCrate("")}>All tracks <span>{items.length}</span></button>{crates.map(c=><div className="crateLine" key={c.id}><button className={selected?.id===c.id?"crateActive":""} onClick={()=>setCrate(c.id)}><FolderOpen size={14}/>{c.name}<span>{c.tracks.filter(t=>items.some(r=>r.id===t)).length}</span></button><button aria-label={'Rename '+c.name} onClick={()=>{setName(c.name);setRenaming(c)}}><Pencil size={13}/></button><button aria-label={'Delete '+c.name} onClick={()=>setDeleting(c)}><Trash2 size={13}/></button></div>)}</div>
     </div>
@@ -56,6 +57,17 @@ function LibraryPane({items,index,pick,search,scan,crates}){
     <Dialog open={!!renaming} onOpenChange={open=>{if(!open){setRenaming(null);setName("")}}}><DialogContent><DialogHeader><DialogTitle>Rename crate</DialogTitle><DialogDescription>Choose a new name for this crate.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();send("crate_rename",{id:renaming.id,name});setRenaming(null);setName("")}}><Input autoFocus maxLength={60} aria-label="Crate name" value={name} onChange={e=>setName(e.target.value)}/><DialogFooter><Button disabled={!name.trim()}>Save</Button></DialogFooter></form></DialogContent></Dialog>
     <Dialog open={!!deleting} onOpenChange={open=>{if(!open)setDeleting(null)}}><DialogContent><DialogHeader><DialogTitle>Delete {deleting?.name}?</DialogTitle><DialogDescription>Your tracks and cue edits will stay in the library.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={()=>setDeleting(null)}>Cancel</Button><Button variant="destructive" onClick={()=>{send("crate_delete",{id:deleting.id});setCrate("");setDeleting(null)}}>Delete crate</Button></DialogFooter></DialogContent></Dialog>
   </aside>
+}
+function ImportReportDialog({items,scanning,close}){
+  const [filter,setFilter]=useState('Attention')
+  const retry=items.map((r,i)=>({...r,i})).filter(r=>r.status==='failed'||r.status==='cancelled')
+  const visible=items.map((r,i)=>({...r,i})).filter(r=>filter==='All'||['failed','review','cancelled'].includes(r.status))
+  const counts=items.reduce((all,r)=>({...all,[r.status]:(all[r.status]||0)+1}),{})
+  return <Dialog open onOpenChange={close}><DialogContent className="reportDialog"><DialogHeader><DialogTitle>Import report</DialogTitle><DialogDescription>Results from the latest import stay on this computer.</DialogDescription></DialogHeader>
+    <div className="reportSummary"><span>{counts.ready||0} ready</span><span>{counts.review||0} review</span><span>{counts.failed||0} skipped</span><span>{counts.cancelled||0} stopped</span></div>
+    <div className="reportActions"><Tabs value={filter} onValueChange={setFilter}><TabsList><TabsTrigger value="Attention">Needs attention</TabsTrigger><TabsTrigger value="All">All tracks</TabsTrigger></TabsList></Tabs><div className="spacer"/><Button size="sm" variant="outline" disabled={!retry.length||scanning} onClick={()=>{send('report_retry',{indices:retry.map(r=>r.i)});close()}}><RotateCcw/>Retry skipped</Button></div>
+    <div className="reportItems">{visible.map(r=><div className="reportItem" key={r.i}><div className="reportText"><strong title={r.path}>{r.path.split(/[\\/]/).pop()}</strong><span className={'reportStatus '+r.status}>{({ready:'Ready',review:'Needs review',failed:'Skipped',cancelled:'Stopped',pending:'Waiting',analyzing:'Analyzing'})[r.status]}</span><p title={r.path}>{r.reason||r.path}</p></div>{['ready','review'].includes(r.status)&&<Button size="sm" variant="outline" onClick={()=>{send('report_open',{index:r.i});close()}}>Open</Button>}{['failed','cancelled'].includes(r.status)&&<Button size="sm" variant="ghost" disabled={scanning} onClick={()=>{send('report_retry',{indices:[r.i]});close()}}>Retry</Button>}</div>)}{!visible.length&&<p className="reportEmpty">Nothing needs attention in this import.</p>}</div>
+  </DialogContent></Dialog>
 }
 function Volume(){
   const [vol,set]=useState(.57),last=useRef(.57)
@@ -170,6 +182,7 @@ function Mix({pairs,items,time,clip,setClip}){
 function App(){
   const [maximized,setMaximized]=useState(false)
   const [crates,setCrates]=useState([])
+  const [report,setReport]=useState([]),[showReport,setShowReport]=useState(false)
   const [items,setItems]=useState([]),[index,setIndex]=useState(0),[detail,setDetail]=useState(null)
   const [mode,setMode]=useState("editor"),[pad,setPad]=useState(1),[snap,setSnap]=useState(true)
   const [time,setTime]=useState({ms:0,duration:0,playing:false}),[scan,setScan]=useState({})
@@ -182,6 +195,7 @@ function App(){
       if(d.kind==="library")setItems(d.items)
       if(d.kind==="window")setMaximized(d.maximized)
       if(d.kind==="crates")setCrates(d.crates)
+      if(d.kind==="import_report")setReport(d.items)
       if(d.kind==="track"){
         setIndex(d.index)
         if(d.row?.wave||!d.row){setDetail(d.row);setMode("editor");setClip({index:-1})}
@@ -259,11 +273,12 @@ function App(){
         <button className="windowClose" aria-label="Close" title="Close" onClick={()=>windowCommand('close')}><X/></button>
       </div>
     </header>
-    <main><LibraryPane {...{items,index,search,scan,crates}} pick={i=>{if(i!==index||mode==="mix"){setPad(1);send("select",{index:i})}}}/>
+    <main><LibraryPane {...{items,index,search,scan,crates,report}} onReport={()=>setShowReport(true)} pick={i=>{if(i!==index||mode==="mix"){setPad(1);send("select",{index:i})}}}/>
       {!row?<section className="emptyPage"><div className="vinyl"><Disc3/></div><h1>{scan.text||"Bring in your first track"}</h1><p>Drop MP3s or a folder here to find hot cues and preview transitions.</p><Add/></section>:
          mode==="mix"?<Mix {...{pairs,items,time,clip,setClip}}/>:<Editor key={index} {...{row,index,time,pad,setPad,snap,setSnap,seek,select}}/>}
     </main>
     {toast&&<button role="status" className="toast" onClick={()=>setToast("")}>{toast}<X size={15}/></button>}
+    {showReport&&<ImportReportDialog items={report} scanning={!!scan.text} close={()=>setShowReport(false)}/>}
     <Dialog open={help} onOpenChange={setHelp}><DialogContent><DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Pulse Studio · Cue editor</DialogDescription></DialogHeader>
       {Object.entries({"Space":"Play or pause","1 – 8":"Jump to a hot cue","Ctrl Z":"Undo cue edit","Ctrl O":"Add MP3 files","Ctrl F":"Search library","Scroll":"Zoom waveform","Right-click":"Edit a filled pad"}).map(([k,s])=><div className="flex justify-between text-sm" key={k}>{s}<kbd>{k}</kbd></div>)}
     </DialogContent></Dialog>

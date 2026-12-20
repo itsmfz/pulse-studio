@@ -39,6 +39,8 @@ Create a crate in the library with the plus button. Use a track's options menu t
 
 The Review filter gathers tracks with warnings. You can place and move cues while reviewing, adjust the local beatgrid guide, and preview eight seconds around a cue. Those edits stay in the local review plan while warnings remain, and the track is skipped during export. Use a track's options menu to reanalyze it with the current detector. Tracks with existing edits are protected from reanalysis. Grid edits in Pulse do not change the grid in Serato.
 
+After an import, **Import report** lists tracks that are ready, need review, were skipped or were stopped. Open a reviewed track directly or retry skipped and stopped files. The report is stored locally with the Pulse session and includes the original file paths. A new import replaces the previous report. If Pulse closes during an import, unfinished tracks appear as stopped when it next opens.
+
 ### Desktop interface
 
 Pulse 1.3 uses [shadcn/ui](https://ui.shadcn.com/), React and Tailwind for the library, transport, pads and transition workspace. The [Windows host](Pulse/Window.cs) loads the bundled interface locally. It exchanges messages with the [Python controller](Pulse/desktop.py) over standard input and output. Playback, analysis and export stay on your PC.

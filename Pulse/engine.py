@@ -10,7 +10,13 @@ SR=16000
 STEP=.008
 def audio(path):
     args=['ffmpeg','-v','error','-nostdin','-i',str(path),'-map','0:a:0','-ac','1','-ar',str(SR),'-f','f32le','-']
-    return np.frombuffer(subprocess.check_output(args,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)),'<f4')
+    try:
+        data=subprocess.check_output(args,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    except subprocess.CalledProcessError as exc:
+        message=exc.stderr.decode('utf8','replace').strip().splitlines()
+        detail=message[-1][:300] if message else 'No decoder details were provided.'
+        raise ValueError('FFmpeg could not decode this file. '+detail) from exc
+    return np.frombuffer(data,'<f4')
 
 def features(x):
     # 64 ms centered Hann spectrum, 8 ms hop. Bound memory for long mixes.
