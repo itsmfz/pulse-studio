@@ -5,6 +5,8 @@ the reviewer confirmed that pad should be empty. Tracks on hold are reported
 separately rather than being silently counted as correct or as ordinary misses.
 """
 import argparse
+import re
+import statistics
 import json
 import math
 from pathlib import Path
@@ -74,13 +76,67 @@ def evaluate(reference, plan, tolerance_ms=250):
                 missing_from_plan=missing, details=details)
 
 
+def summarize(details):
+    from math import ceil
+    counts={s:sum(d['status']==s for d in details) for s in
+            ('matched','missed','extra','misplaced','correctly_empty','held')}
+    errors=sorted(abs(d['error_ms']) for d in details if d.get('error_ms') is not None)
+    tp=counts['matched']
+    predicted=tp+counts['extra']+counts['misplaced']
+    expected=tp+counts['missed']+counts['misplaced']
+    return dict(counts=counts,precision=tp/predicted if predicted else None,
+                recall=tp/expected if expected else None,
+                median_abs_ms=statistics.median(errors) if errors else None,
+                p95_abs_ms=errors[ceil(.95*len(errors))-1] if errors else None)
+
+
+def report(reference,plan,tolerance_ms=250):
+    """Use exact file identity for blind reviews, retaining the original filename API."""
+    if not isinstance(reference,list) or not reference or not all(isinstance(r,dict) for r in reference):
+        raise ValueError('Choose a non-empty review list.')
+    hashed=any('sha256' in r for r in reference)
+    if hashed:
+        if not all(isinstance(r.get('sha256'),str) and re.fullmatch('[0-9a-f]{64}',r['sha256']) for r in reference):
+            raise ValueError('All blind reviews must include a valid file hash.')
+        reference=[dict(r,file=r['sha256']) for r in reference]
+        requested={r['file'] for r in reference}
+        plan=[dict(p,file=p['sha256']) for p in plan if p.get('sha256') in requested]
+    if any(not r.get('pads') for r in reference):
+        raise ValueError('Mark at least one pad per reviewed track.')
+    result=evaluate(reference,plan,tolerance_ms)
+    by_id={r['file']:r for r in reference}
+    missing=set(result['missing_from_plan'])
+    held={d['file'] for d in result['details'] if d['status']=='held'}
+    groups={'genre':{},'split':{},'pad':{}}
+    full=0
+    for name,r in by_id.items():
+        if name in missing:continue
+        complete=len(r['pads'])==8
+        full+=complete
+        genre=str(r.get('genre') or 'Unspecified').strip() or 'Unspecified'
+        split=('holdout' if int(name[:8],16)%5==0 else 'development') if hashed else 'unsplit'
+        for field,label in [('genre',genre),('split',split)]:
+            groups[field].setdefault(label,set()).add(name)
+    for field in ('genre','split'):
+        for label,names in groups[field].items():
+            details=[d for d in result['details'] if d['file'] in names]
+            groups[field][label]=dict(tracks=len(names),**summarize(details))
+    for pad in result['by_pad']:
+        groups['pad'][pad]=summarize([d for d in result['details'] if d.get('pad')==int(pad)])
+    covered=len(reference)-len(missing)
+    result.update(coverage=dict(references=len(reference),found=covered,fully_reviewed=full,
+                                held=len(held),held_rate=len(held)/covered if covered else None),
+                  breakdown=groups,overall=summarize(result['details']),identity='sha256' if hashed else 'filename')
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference', type=Path, help='Manually reviewed cue references (JSON)')
     parser.add_argument('plan', type=Path, help='Pulse plan.json from local analysis')
     parser.add_argument('--tolerance-ms', type=float, default=250)
     args = parser.parse_args()
-    result = evaluate(json.loads(args.reference.read_text(encoding='utf8')),
+    result = report(json.loads(args.reference.read_text(encoding='utf8')),
                       json.loads(args.plan.read_text(encoding='utf8')), args.tolerance_ms)
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

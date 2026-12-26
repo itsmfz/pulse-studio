@@ -135,7 +135,7 @@ def matches(results, harmonic=False, *, screen=False, limit_per_track=1):
             pct=100*(a['bpm']/b['bpm']-1)
             if abs(pct)>3:continue
             for w in b['phrases']['entries']:
-                if w['target']!='DROP 1' or w['support']!='both edges' or w['bars']!=out['bars']:continue
+                if w['target']!='DROP 1' or w['support'] not in ('both edges','custom') or w['bars']!=out['bars']:continue
                 if w['beat']<b['cues'][0]['beat']:continue
                 pad=next((q['pad'] for q in b['cues'] if q['beat']==w['beat']),None)
                 score=abs(pct)+(.65 if pad is None else 0)
@@ -152,7 +152,7 @@ def matches(results, harmonic=False, *, screen=False, limit_per_track=1):
                     score=(risk,keys['scope']!='Both sections agree',energy,score)
                 candidates.append((score,bi,dict(out_index=ai,in_index=bi,bars=w['bars'],
                     start_ms=out['ms'],end_ms=out['end_ms'],launch_ms=w['ms'],drop_ms=w['end_ms'],
-                    pad=pad,tempo_change=round(pct,3),support=out['support'],**keys)))
+                    pad=pad,tempo_change=round(pct,3),support='custom' if w['support']=='custom' else out['support'],**keys)))
         chosen=set()
         for _,bi,pair in sorted(candidates,key=lambda v:v[:2]):
             if bi in chosen:continue

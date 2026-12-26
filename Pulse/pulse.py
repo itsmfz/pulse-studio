@@ -2,14 +2,25 @@
 from engine import *
 import tags, harmony, blend, serato_check, argparse, hashlib, csv, datetime, tempfile
 
-def analyze(path,checks=None,visual=None):
+def analyze(path,checks=None,visual=None,profile="Auto"):
     data=path.read_bytes()
     _,frames,_=tags.parse(data)
     meta=tags.objects(frames)
-    grid=tags.grid(meta)
+    grid_issue=None
+    try:
+        grid=tags.grid(meta)
+    except ValueError as exc:
+        grid=None
+        grid_issue=str(exc)
     x=audio(path)
     p,f=features(x)
-    result=checked_plan(p,f,grid)
+    result=checked_plan(p,f,grid,profile)
+    result["profile"]=profile
+    if grid_issue:
+        result['warnings'].append(grid_issue)
+        if result['cues']:
+            result['review_cues']=result['cues']
+            result['cues']=[]
     if visual:visual(result,p,frames)
     result.update(file=path.name,sha256=hashlib.sha256(data).hexdigest(),duration=round(len(x)/SR,3))
     if checks:serato_check.review(result,checks)

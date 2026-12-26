@@ -1,4 +1,5 @@
 import React, {useState,useLayoutEffect,useRef,useMemo} from "react"
+import {gridAt} from "./prep"
 import {Minus,Plus,ScanLine} from "lucide-react"
 import {Button} from "@/components/ui/button"
 import {Switch} from "@/components/ui/switch"
@@ -26,12 +27,17 @@ function Paint({data,lo,span,total,mini=false,grid}){
       const mid=mini?h*.5:h*.535
       if(!mini){
         ctx.font="10px 'JetBrains Mono', monospace"
-        const bar=240000/grid.bpm
+        const edges=[0,...(grid.segments||[]),total]
+        for(let m=0;m<edges.length-1;m++){
+        const from=Math.max(lo,edges[m]),until=Math.min(lo+span,edges[m+1])
+        if(until<=from)continue
+        const local=gridAt(grid,from)
+        const bar=4*local.beat
         const gap=bar*w/span
         let step=bar
         while(step*w/span<10)step*=2
-        const anchor=(grid.anchor??0)+(grid.phase%4)*bar/4
-        for(let j=Math.ceil((lo-anchor)/step);j*step+anchor<lo+span;j++){
+        const anchor=local.anchor
+        for(let j=Math.ceil((from-anchor)/step);j*step+anchor<until;j++){
           const x=Math.round((j*step+anchor-lo)*w/span)
           ctx.fillStyle=j%4===0?"#ffffff14":"#ffffff08"
           ctx.fillRect(x,0,1,h-22)
@@ -39,6 +45,7 @@ function Paint({data,lo,span,total,mini=false,grid}){
             ctx.fillStyle="#ffffff06"
             for(let k=1;k<4;k++)ctx.fillRect(x+gap*k/4,0,1,h-22)
           }
+        }
         }
         const tick=[1,2,5,10,15,20,30,45,60,90,120,180,300,600,1200,3600].find(t=>t*1000*w/span>68)*1000||span
         for(let t=Math.ceil(lo/tick)*tick;t<lo+span;t+=tick){
@@ -52,10 +59,10 @@ function Paint({data,lo,span,total,mini=false,grid}){
       const pos=x=>Math.max(0,Math.floor((lo+x/w*span)/total*frames))
       for(let x=0;x<w;x+=stride){
         const a=pos(x),b=Math.min(frames,Math.max(a+1,pos(x+stride)))
-        let peak=0,sum=0,bass=0,top=0
+        let peak=0,sum=0,bass=0,mids=0,top=0
         for(let i=a;i<b;i++){
           peak=Math.max(peak,data[i*4])
-          sum+=data[i*4];bass+=data[i*4+1];top+=data[i*4+3]
+          sum+=data[i*4];bass+=data[i*4+1];mids+=data[i*4+2];top+=data[i*4+3]
         }
         if(b<=a)continue
         const n=b-a
@@ -63,11 +70,10 @@ function Paint({data,lo,span,total,mini=false,grid}){
         if(mini){
           ctx.fillStyle="#757c8a";ctx.fillRect(x,mid-y,1,2*y)
         }else{
-          const hue=clamp(195+(top-bass)/n*.65+16*Math.sin(7*(a/frames)),135,277)
-          const light=clamp(44+peak/14+top/n*.045,45,74)
-          ctx.fillStyle="hsl("+hue+" 83% "+light+"%)"
+          const rgb=[bass,mids,top].map(v=>Math.min(255,Math.round(44+v/n*1.45)))
+          ctx.fillStyle="rgb("+rgb.join(",")+")"
           ctx.fillRect(x,mid-y,1.55,y)
-          ctx.fillStyle="hsl("+(hue+14)+" 62% "+light*.68+"%)"
+          ctx.fillStyle="rgba("+rgb.join(",")+",.68)"
           ctx.fillRect(x,mid,1.55,y*.85)
         }
       }
@@ -82,7 +88,7 @@ export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad,on
   const [zoom,setZoom]=useState(1), [origin,setOrigin]=useState(0)
   const [drag,setDrag]=useState(null)
   const data=useMemo(()=>Uint8Array.from(atob(row.wave),c=>c.charCodeAt(0)),[row.wave])
-  const grid=useMemo(()=>({anchor:row.anchor,bpm:row.bpm,phase:row.phase}),[row.anchor,row.bpm,row.phase])
+  const grid=useMemo(()=>({anchor:row.anchor,bpm:row.bpm,phase:row.phase,segments:row.segments}),[row.anchor,row.bpm,row.phase,row.segments])
   const span=total/zoom
   const lo=clamp(origin,0,total-span)
   const left=t=>((t-lo)/span*100)+"%"
@@ -104,7 +110,7 @@ export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad,on
   const mini=e=>seek(clamp(Math.round(frac(e)*total),0,total-1))
   return <>
     <div className="waveTools">
-      <span className="groupLabel">Waveform</span>
+      <span className="groupLabel" title="Red bass · Green mids · Blue highs">RGB</span>
       <span className="source">{row.source.startsWith("Serato")?"Serato grid":row.source==='Manual guide'?"Manual guide":"Audio analysis"}</span>
       <Button size="xs" variant="ghost" onClick={onGrid}>Edit grid</Button>
       <div className="spacer"/>
@@ -129,6 +135,7 @@ export default function Wave({row,total,ms,select,seek,place,snap,setSnap,pad,on
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)&&e.buttons===1)scrub(e)}}
       onPointerUp={()=>{if(drag?.moved)place(drag.id,drag.ms);setDrag(null)}} onPointerCancel={()=>setDrag(null)}>
       <Paint {...{data,lo,span,total,grid}}/>
+      {row.existing_serato_cues?.filter(c=>c.ms>=lo&&c.ms<=lo+span).map(c=><span key={c.pad} className="seratoFlag" style={{left:left(c.ms)}}>S{c.pad}</span>)}
       {row.cues.map(c=>{
         const time=drag?.id===c.pad?drag.ms:c.ms
         if(time<lo||time>lo+span)return null

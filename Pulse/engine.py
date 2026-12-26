@@ -267,16 +267,17 @@ def select(x,c,o,t,a,builds=None,checks=None):
         if checks is not None:checks.append(candidate)
     return sorted(cues,key=lambda q:q['ms'])
 
-def plan(p,f,grid=None):
+def plan(p,f,grid=None,profile="Auto"):
     slow_error=None
     try:
-        slow=clock(f)
+        ranges={"House":(110,135),"Techno":(125,165),"Fast EDM":(140,190)}
+        slow=clock(f,*ranges.get(profile,()))
     except ValueError as exc:
         slow=None
         slow_error=exc
     # Consider faster EDM only when its rhythm is substantially stronger.
     # Keep the established house result when competing tempi are ambiguous.
-    if grid is None or 141 < grid[1] <= 190:
+    if profile=="Auto" and (grid is None or 141 < grid[1] <= 190):
         try:
             fast=clock(f,141,190)
             if fast[2] >= .32 and (slow is None or fast[2] > slow[2] * 1.12):
@@ -348,15 +349,15 @@ def plan(p,f,grid=None):
     result['phrases']=phrases.analyze(x,o,t,a,rhythm,result['cues'])
     return result
 
-def checked_plan(p,f,grid=None):
+def checked_plan(p,f,grid=None,profile="Auto"):
     """Recheck timing after moving the origin by 23 analysis frames."""
-    r=plan(p,f,grid)
+    r=plan(p,f,grid,profile)
     if not r['cues']:return r
     shift=23
     delay=round(STEP*shift*1000)
     shifted_grid=None if grid is None else (grid[0]+delay/1000,grid[1])
     try:
-        s=plan(np.pad(p,((shift,0),(0,0))),np.pad(f,((shift,0),(0,0))),shifted_grid)
+        s=plan(np.pad(p,((shift,0),(0,0))),np.pad(f,((shift,0),(0,0))),shifted_grid,profile)
     except ValueError as exc:
         s=dict(cues=[],warnings=[str(exc)])
     primary={c['pad']:c['ms'] for c in r['cues']}

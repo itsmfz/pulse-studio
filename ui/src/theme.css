@@ -259,3 +259,24 @@ header{padding-right:0}
 .mixGuide{margin-top:12px;padding-top:10px;border-top:1px solid #34363b;color:#b7bbc4;font-size:12px;line-height:1.5}
 .mixGuide summary{cursor:pointer;color:#d8dfd1;font-weight:600}.mixGuide ol{padding-left:19px;margin:10px 0}.mixGuide li{margin:6px 0}.mixGuide strong{color:#eef0e9}.mixGuide p{margin:8px 0}.mixGuide .mixMoment{color:#c4f279}
 .seratoRead{border:1px solid #34383e;border-radius:8px;padding:8px 12px;margin:0 0 8px;color:#c3c8ce;font-size:12px}.seratoRead summary{cursor:pointer;color:#e3e6e9;font-weight:600}.seratoRead p{margin:7px 0;color:#aeb4bd}.seratoRead div{display:flex;flex-wrap:wrap;gap:6px}.seratoRead button{background:#292c31;border-radius:5px;padding:5px 8px;text-align:left}.seratoRead button:hover{background:#353941}
+
+.libraryTop{gap:9px;max-height:68%;overflow:auto}
+.kit,.stripe,.setPlan{font-size:12px;color:#acb1bc}
+.kit{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0}
+.libraryTop .kit{margin:0;justify-content:space-between}
+.kit button,.kit select,.adjust select,.kit summary,.tagInput{background:#202227;color:#e4e6ed;border:1px solid #383b43;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
+.kit button:hover,.kit summary:hover,.kit button[aria-pressed=true]{color:var(--lime);border-color:#92b35c}
+.kit button:disabled{opacity:.45}
+.kit details[open]{flex-basis:100%;line-height:2}
+.stripe{position:relative;height:20px;overflow:hidden;margin:8px 0 4px}
+.stripe button{position:absolute;height:100%;background:color-mix(in srgb,currentColor 12%,transparent);border-left:2px solid;padding:0 6px;text-align:left;white-space:nowrap;overflow:hidden;font:600 10px var(--mono)}
+.seratoFlag{position:absolute;top:28px;bottom:22px;border-left:1px dashed white;pointer-events:none;font:11px var(--mono);display:flex;align-items:end;text-shadow:1px 1px 2px black}
+.stars{font-size:26px;color:var(--lime)}
+.tagInput{display:block;width:100%;padding:8px;margin-top:8px}
+.setPlan{border:1px solid #33353b;border-radius:10px;padding:12px;margin-bottom:12px}
+.setPlan summary{font-size:14px;color:#e9ebef;cursor:pointer}
+.setPlan>div{display:grid;grid-template-columns:30px 1fr 75px 120px 30px;align-items:center;gap:8px;margin:9px 0}
+.setPlan meter{width:100%}
+.stacked svg{display:block;width:100%;height:42px;margin:4px 0}
+.actions{flex-wrap:wrap}
+@media(max-height:740px){.libraryTop{gap:6px;padding-top:10px}.kit{gap:4px}.kit select{padding:3px}}

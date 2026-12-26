@@ -12,6 +12,21 @@ def decode(path,start_ms,length,ratio=1.):
     raw=subprocess.check_output(args+['-f','f32le','-'],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     return np.frombuffer(raw,'<f4').reshape(-1,2)[:length]
 
+def bass_swap(a,b,lead,n):
+    # Complementary 120 Hz low-pass. Exchange lows over the middle tenth.
+    a,b=a.copy(),b.copy()
+    phase=np.linspace(0,1,n,dtype='f')[:,None]
+    swap=np.clip((phase-.45)*10,0,1)
+    for signal,gain in ((a[lead:lead+n],1-swap),(b[:n],swap)):
+        width=round(RATE*.04)
+        t=np.arange(-width,width+1)
+        kernel=np.sinc(240*t/RATE)*np.hanning(len(t))
+        kernel/=kernel.sum()
+        size=1<<(len(signal)+len(kernel)-1).bit_length()
+        low=np.fft.irfft(np.fft.rfft(signal,size,axis=0)*np.fft.rfft(kernel,size)[:,None],axis=0)
+        signal-=low[width:width+len(signal)]*(1-gain[:len(signal)])
+    return a,b
+
 def crossfade(a,b,lead,n,post):
     if len(a)<lead+n-round(.08*RATE) or len(b)<n+round(.9*post):
         raise ValueError('Preview extends past available audio')
@@ -44,6 +59,7 @@ def render(folder,paths,pair,number):
         raise ValueError('Transition tempo is outside the preview range')
     a=decode(paths[pair['out_index']],begin,lead+n)
     b=decode(paths[pair['in_index']],pair['launch_ms'],n+post,ratio)
+    if pair.get('eq'):a,b=bass_swap(a,b,lead,n)
     y=crossfade(a,b,lead,n,post)
     name=f'blend-{number:02d}.wav'
     with (folder/name).open('xb') as file:

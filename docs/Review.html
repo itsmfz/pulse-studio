@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:">
+<title>Pulse Studio 2.1 · Listening review</title>
+<style>
+*{box-sizing:border-box}body{color-scheme:dark;font:15px/1.55 system-ui;background:#101114;color:#eff0f4;margin:3vh auto;padding:0 16px;max-width:850px}
+header,.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{justify-content:space-between}h1{font-size:clamp(22px,4vw,34px);letter-spacing:-1px;margin:4px 0}
+strong,summary,output{color:#c2fb66}section,details{padding:18px;background:#191a20;border:1px solid #30333b;border-radius:16px;margin:15px 0}p{color:#b6b9c4;margin:6px 0 14px}
+button,input,select,textarea,.file{max-width:100%;font:inherit;border:1px solid #41434a;border-radius:8px;padding:6px 10px;background:#25272f;color:inherit}
+button,.file,summary{cursor:pointer}button:hover,.file:hover{border-color:#c2fb66}.primary{background:#c2fb66;color:#171a0f;font-weight:650}
+button:disabled{opacity:.4;cursor:default}audio,textarea{width:100%;margin:10px 0}#pads .row{padding:7px 0;border-top:1px solid #373940}
+#pads b{width:110px}#pads span,output{font:14px monospace;min-width:100px}#track{flex:1;min-width:120px}
+#genre{width:160px}label{display:block;margin:6px 0}#msg{overflow-wrap:anywhere}input[type=number]{width:92px}
+</style>
+<header><h1>Blind cue review</h1><strong>PULSE STUDIO &nbsp; 2.1 BETA</strong></header>
+<p>Listen before viewing the detector’s suggestions. Audio stays on this computer. Save a review file before closing this page.</p>
+<div class="row"><label class="file">Choose MP3s<input id="files" hidden type="file" accept=".mp3" multiple></label>
+<label class="file">Resume JSON<input type="file" id="resume" accept=".json" hidden></label>
+<button id="save" class="primary">Download reviews</button><span id="count"></span></div>
+<section>
+<div class="row"><button id="prev">Previous</button><select id="track" aria-label="Track"></select><button id="next">Next</button></div>
+<audio controls id="player" preload="metadata"></audio>
+<div class="row"><output id="time">0.000 s</output><button data-step="-1">−1 s</button><button data-step="-.05">−50 ms</button>
+<button data-step=".05">+50 ms</button><button data-step="1">+1 s</button>
+<label>Genre <input id="genre" placeholder="e.g. House" maxlength="40"></label></div>
+<p id="msg" role="status">Choose a track to begin. Use the same unmodified files for analysis.</p>
+<div id="pads"></div>
+</section>
+<details><summary>What counts as a cue?</summary>
+<p>Use the first downbeat of each event. Mark IN where a clean mix can begin, BASS IN where the sustained low end starts, BUILD at each buildup, DROP at each payoff, BREAK where the groove falls away and OUT where you would start a clean exit. Mark Empty only when confident the event is absent. Clear leaves a pad unscored.</p>
+<p>Downloads contain a SHA-256 file identifier, genre and pad timings. They omit audio, paths and titles. Keep them local. Resume loads the saved judgments, then reselect your MP3s.</p></details>
+<details><summary>Beta session feedback</summary><p>Complete after testing copies. Use an anonymous tester code. Leave out contact details, music titles and file paths. Review the download before sharing. Nothing is sent automatically.</p>
+<form id="feedback">
+<label>Tester code <input name="tester" required maxlength="24" pattern="[A-Za-z0-9_-]+"></label>
+<label>DJ software and version <input required name="software" maxlength="60"></label>
+<div class="row"><label>Tracks tried <input required type="number" name="tried" min="1"></label>
+<label>Tracks needing cue changes <input required type="number" name="changed" min="0"></label>
+<label>Minutes spent <input required type="number" name="minutes" min="0" step="any"></label></div>
+<label>Export and restore <select name="safety"><option>Untested</option><option>Passed</option><option>Failed</option></select></label>
+<label>Would you use these cues live? <select name="trust"><option>Unsure</option><option>Yes</option><option>After edits</option><option>No</option></select></label>
+<label>Issues, steps to reproduce and expected behavior<textarea name="notes" maxlength="1800"></textarea></label>
+<button class="primary">Download feedback</button></form></details>
+<script>
+const el=id=>document.getElementById(id),player=el("player"),select=el("track"),genre=el("genre")
+const labels=["IN","BASS IN","BUILD 1","DROP 1","BREAK","BUILD 2","DROP 2","OUT"]
+let files=[],reviews=new Map(),current=null,url,token=0,dirty=false
+function download(name,data){
+ const a=document.createElement("a")
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}))
+ a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function draw(){
+ const data=[...reviews.values()].filter(r=>Object.keys(r.pads).length)
+ el("save").disabled=!data.length
+ el("count").textContent=data.length+" reviewed · "+data.filter(r=>Object.keys(r.pads).length===8).length+" complete"
+ el("prev").disabled=select.selectedIndex<=0
+ el("next").disabled=select.selectedIndex<0||select.selectedIndex>=files.length-1
+ genre.disabled=!current
+ el("pads").replaceChildren()
+ if(!current)return
+ labels.forEach((label,i)=>{
+   const pad=i+1,v=current.pads[pad],row=document.createElement("div")
+   row.className="row"
+   const b=document.createElement("b"),stamp=document.createElement("span")
+   b.textContent=pad+"  "+label
+   stamp.textContent=v===undefined?"Unchecked":v===null?"Empty":(v/1000).toFixed(3)+" s"
+   row.append(b,stamp)
+   for(const text of ["Mark here","Listen","Empty","Clear"]){
+     const btn=document.createElement("button")
+     btn.textContent=text
+     btn.disabled=text==="Listen"&&v==null
+     btn.onclick=()=>{
+       if(text==="Listen"){player.currentTime=Math.max(0,v/1000-2);player.play();return}
+       if(text==="Clear")delete current.pads[pad]
+       else if(text==="Empty")current.pads[pad]=null
+       else {
+         if(!Number.isFinite(player.duration)||player.currentTime>=player.duration){el("msg").textContent="Seek inside a playable track first.";return}
+         current.pads[pad]=Math.round(player.currentTime*1000)
+       }
+       dirty=true;draw()
+     }
+     row.append(btn)
+   }
+   el("pads").append(row)
+ })
+}
+async function load(){
+ const seq=++token,file=files[select.selectedIndex]
+ player.pause();current=null;genre.value="";draw()
+ if(!file)return
+ if(url)URL.revokeObjectURL(url)
+ player.src=url=URL.createObjectURL(file)
+ el("msg").textContent="Identifying track…"
+ try{
+   const bytes=await crypto.subtle.digest("SHA-256",await file.arrayBuffer())
+   if(seq!==token)return
+   const sha256=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("")
+   current=reviews.get(sha256)||{sha256,genre:"",pads:{}}
+   reviews.set(sha256,current);genre.value=current.genre
+   el("msg").textContent="Pause and fine-tune before marking. Empty confirms an absent cue. Clear removes a judgment."
+   draw()
+ }catch(e){if(seq===token)el("msg").textContent="Could not identify track. Open in Edge and choose a readable local file."}
+}
+el("files").onchange=e=>{files=Array.from(e.target.files);select.replaceChildren(...files.map((f,i)=>new Option((i+1)+" · "+f.name,i)));load()}
+select.onchange=load
+for(const id of ["prev","next"])el(id).onclick=()=>{select.selectedIndex+=id==="next"?1:-1;load()}
+genre.oninput=()=>{if(current){current.genre=genre.value.trim();dirty=true}}
+player.ontimeupdate=()=>el("time").textContent=player.currentTime.toFixed(3)+" s"
+document.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{player.pause();if(player.readyState)player.currentTime=Math.max(0,player.currentTime+Number(b.dataset.step))})
+el("save").onclick=()=>{download("pulse-reviews.json",[...reviews.values()].filter(r=>Object.keys(r.pads).length));dirty=false}
+el("resume").onchange=async e=>{
+ try{
+   const data=JSON.parse(await e.target.files[0].text())
+   if(!Array.isArray(data)||data.some(r=>!r||!/^[a-f0-9]{64}$/.test(r.sha256)||typeof r.genre!=="string"||!r.pads||typeof r.pads!=="object"||Array.isArray(r.pads)||Object.entries(r.pads).some(([k,v])=>!(/^[1-8]$/.test(k))||v!==null&&(!Number.isInteger(v)||v<0))))throw Error()
+   for(const r of data)if(!Object.keys(reviews.get(r.sha256)?.pads||{}).length)reviews.set(r.sha256,{sha256:r.sha256,genre:r.genre,pads:r.pads})
+   load();el("msg").textContent="Reviews loaded. Existing judgments were kept."
+ }catch{el("msg").textContent="Choose a valid Pulse review JSON file."}
+}
+el("feedback").onsubmit=e=>{
+ e.preventDefault()
+ const data=Object.fromEntries(new FormData(e.target))
+ if(+data.changed>+data.tried){alert("Changed tracks cannot exceed tracks tried.");return}
+ download("pulse-feedback-"+data.tester+".json",{version:"2.1-beta",...data})
+}
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
+draw()
+</script></html>

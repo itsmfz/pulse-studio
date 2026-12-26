@@ -51,11 +51,11 @@ def visual(r,p,frames):
     spectrum=np.column_stack([level,mix])
     r['wave']=base64.b64encode((spectrum*255).astype('uint8').tobytes()).decode()
 
-def scan(path,checks=None):
+def scan(path,checks=None,profile="Auto"):
     path=Path(path).resolve()
     if not ffmpeg():raise RuntimeError('FFmpeg was not found. Add it to PATH and reopen Pulse.')
     before=path.stat()
-    r=pulse.analyze(path,checks,visual)
+    r=pulse.analyze(path,checks,visual,profile)
     if (before.st_size,before.st_mtime_ns)!=signature(path):raise ValueError('Source changed during scan')
     r.update(path=str(path),signature=signature(path),base=copy.deepcopy(r['cues']))
     r.setdefault('title',path.stem)
@@ -89,7 +89,7 @@ def set_guide(r,bpm,anchor):
 def change(r,pad,ms=None,name=None,color=None,remove=False,review=False):
     if state(r)=='Review' and not review:raise ValueError('This track is on hold')
     if pad not in range(1,9):raise ValueError('Choose a pad from 1 to 8')
-    cues=copy.deepcopy(r.get('review_cues',[]) if review else r['cues'])
+    cues=copy.deepcopy(r.get('review_cues',r['cues']) if review else r['cues'])
     old=next((q for q in cues if q['pad']==pad),None)
     if remove:
         if old:cues.remove(old)
@@ -120,7 +120,7 @@ def save_json(path,data):
     os.replace(fp.name,path)
 
 def public(r):
-    return {k:v for k,v in r.items() if k not in ('path','base','wave','art','signature')}
+    return {k:v for k,v in r.items() if k not in ('path','base','wave','art','signature','backup','backup_hash','previous_cues','tags','rating')}
 
 def save_original(row):
     """Back up and verify one original before replacing it with a tagged file."""
@@ -175,13 +175,13 @@ def export(rows,root):
         if state(r)=='Review' or not r['cues']:continue
         src=Path(r['path'])
         target=dest/f'Pulse - {i:03} - {src.name}'
-        tags.export(src,target,r)
+        tags.export(src,target,r,owned_cues=r.get("written_cues"))
         manifest.append(dict(public(r),copy=target.name))
         save_json(dest/'plan.json',manifest)
     return dest,len(manifest)
 
-def matches(rows):
-    # Analyze using the detected structure, never imply that manual edits re-segment audio.
+def matches(rows,bars=0,scope=None):
+    import prep
     # Existing markers block writing, but do not invalidate otherwise sound,
     # read-only audio analysis. All other warnings still block transitions.
     marker_warnings={'Existing markers protected. No copy exported.',
@@ -189,7 +189,9 @@ def matches(rows):
     def eligible(r):
         return bool(r.get('base') and r.get('phrases') and
                     all(w in marker_warnings for w in r.get('warnings',[])))
-    return listening.guided_pairs([dict(r,cues=r['base']) if eligible(r) else {} for r in rows])
+    if bars not in (0,8,16,32):raise ValueError('Invalid blend length')
+    return listening.guided_pairs([prep.timing(r,bars) if eligible(r) and (scope is None or i in scope) else {}
+                                   for i,r in enumerate(rows)])
 
 def preview(rows,pair,root):
     for k in ('out_index','in_index'):
